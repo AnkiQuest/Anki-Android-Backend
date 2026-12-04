@@ -7,6 +7,8 @@ updates:
   open-pull-requests-limit: 10
   cooldown:
     default-days: 7
+  commit-message:
+    prefix: "chore(deps)"
 # The commit SHAs third-party actions are pinned to. AnkiQuest's own
 # workflows and actions stay at master; a release gets a week before it is
 # proposed, so a bad or compromised one has time to be pulled.
@@ -44,3 +46,18 @@ updates:
         - "minor"
         - "patch"
   open-pull-requests-limit: 10
+  commit-message:
+    prefix: "chore(deps)"
+# flake.lock, which pins AnkiQuest/Dev, the dev shell's toolchain.
+- package-ecosystem: nix
+  directory: "/"
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  groups:
+    nix:
+      patterns:
+        - "*"
+  commit-message:
+    prefix: "chore(deps)"

@@ -6,9 +6,10 @@ on:
   pull_request:
     branches:
       - "**"
+  # master: the fork's default branch
   push:
     branches:
-      - main
+      - master
   merge_group:
 
 env:
@@ -43,7 +44,7 @@ jobs:
         id: determine-macos-runner
         uses: mikehardy/runner-fallback-action@dc7732f9e532c451b2527b288ba8d58fd4b0a4ca # v1.1.0
         with:
-          organization: "ankidroid"
+          organization: "AnkiQuest"
           # 1- Choices are single labels, emitted array element 0 is used directly below
           # 2- self-hosted runner label is configured in Tartelet app on runner host
           #    It is in format 'macos-*' to work with our label splitter below
@@ -52,8 +53,9 @@ jobs:
           primaries-required: 1
           fallback-on-error: true
           # Actions secrets and Dependabot secrets are separate, and this is at org level::
-          # https://github.com/organizations/ankidroid/settings/secrets/dependabot
-          # https://github.com/organizations/ankidroid/settings/secrets/actions
+          # https://github.com/organizations/AnkiQuest/settings/secrets/dependabot
+          # https://github.com/organizations/AnkiQuest/settings/secrets/actions
+          # Without the secret the action falls back to fallback-runner.
           github-token: ${{ secrets.MIKE_HARDY_ORG_ADMIN_KEY }}
 
   # We want to generate our matrix dynamically
@@ -63,7 +65,7 @@ jobs:
     env:
       MACOS_RUNNER: ${{ needs.determine-macos-runner.outputs.runner }}
     # Do not run the scheduled jobs on forks
-    if: (github.event_name == 'schedule' && github.repository == 'ankidroid/Anki-Android-Backend') || (github.event_name != 'schedule')
+    if: (github.event_name == 'schedule' && github.repository == 'AnkiQuest/Anki-Android-Backend') || (github.event_name != 'schedule')
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.build-matrix.outputs.result }}
@@ -102,7 +104,7 @@ jobs:
   build:
     needs: matrix_prep
     # Do not run the scheduled jobs on forks
-    if: (github.event_name == 'schedule' && github.repository == 'ankidroid/Anki-Android-Backend') || (github.event_name != 'schedule')
+    if: (github.event_name == 'schedule' && github.repository == 'AnkiQuest/Anki-Android-Backend') || (github.event_name != 'schedule')
     strategy:
       fail-fast: false
       matrix: ${{fromJson(needs.matrix_prep.outputs.matrix)}}
@@ -250,10 +252,10 @@ jobs:
         with:
           # Use open source provider: https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#basic-caching
           cache-provider: basic
-          # Only write to the cache for builds on the 'main' branches, stops branches evicting main cache
-          # Builds on other branches will only read from main branch cache writes
+          # Only write to the cache for builds on master, stops branches evicting master's cache
+          # Builds on other branches will only read from master's cache writes
           # Comment this and the with: above out for performance testing on a branch
-          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
       - name: Build all (current platform)
         run: cargo run -p build_rust
@@ -325,7 +327,7 @@ jobs:
 
       - name: Save Rust Cache (Windows)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: contains(matrix.os, 'windows') && github.ref == 'refs/heads/main'
+        if: contains(matrix.os, 'windows') && github.ref == 'refs/heads/master'
         with:
           path: |
             ~/.cargo/registry
@@ -339,7 +341,7 @@ jobs:
 
       - name: Save Rust Cache (Unix)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: contains(matrix.os, 'windows') == false && github.ref == 'refs/heads/main'
+        if: contains(matrix.os, 'windows') == false && github.ref == 'refs/heads/master'
         with:
           path: |
             ~/.cargo/registry
