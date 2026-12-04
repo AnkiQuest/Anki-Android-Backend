@@ -1,5 +1,5 @@
 # zizmor's security audit of every workflow here, upstream's included, with
-# the rules in .github/zizmor.yml. It runs in AnkiQuest-Dev's default shell
+# the rules in .github/zizmor.yml. It runs in AnkiQuest/Dev's default shell
 # (the android-backend shell has no zizmor), through the shared
 # nix-check.yml, and reports as `zizmor / check`.
 name: AnkiQuest zizmor
@@ -20,9 +20,9 @@ concurrency:
 
 jobs:
   zizmor:
-    uses: AnkiQuest/AnkiQuest-Dev/.github/workflows/nix-check.yml@master
+    uses: AnkiQuest/Dev/.github/workflows/nix-check.yml@master
     with:
-      flake: github:AnkiQuest/AnkiQuest-Dev
+      flake: github:AnkiQuest/Dev
       flake-check: false
       format: ""
       zizmor: true

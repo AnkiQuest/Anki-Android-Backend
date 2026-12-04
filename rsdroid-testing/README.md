@@ -15,6 +15,6 @@ This project publishes a `jar` with precompiled native libraries. On execution, 
 * [Build `rsdroid` for platforms](https://github.com/ankidroid/Anki-Android-Backend/blob/main/rsdroid-testing/build.gradle): 
   * **Note**: using an old version of the rust toolchain to avoid cross-compilation bug for MacOS
 * [Define folder of assets which is included in the `jar`](https://github.com/ankidroid/Anki-Android-Backend/blob/9302b3f89e09643e95c42166743f8563a3822ddc/rsdroid-testing/build.gradle#L31-L33) (permalink(
-* [Publish Script](https://github.com/AnkiQuest/AnkiQuest-Android-Backend/blob/master/.github/workflows/ankiquest-publish.yml)
+* [Publish Script](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/ankiquest-publish.yml)
 * [Kotlin function, a call extracts + loads assets into JVM](https://github.com/ankidroid/Anki-Android-Backend/blob/main/rsdroid-testing/src/main/java/net/ankiweb/rsdroid/testing/RustBackendLoader.kt):
 

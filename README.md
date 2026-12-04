@@ -1,15 +1,15 @@
-# AnkiQuest-Android-Backend
+# AnkiQuest/Anki-Android-Backend
 
 AnkiQuest's fork of [ankidroid/Anki-Android-Backend](https://github.com/ankidroid/Anki-Android-Backend);
 everything below is upstream's README.
 
-[![Build](https://github.com/AnkiQuest/AnkiQuest-Android-Backend/actions/workflows/build-quick.yml/badge.svg)](https://github.com/AnkiQuest/AnkiQuest-Android-Backend/actions/workflows/build-quick.yml)
+[![Build](https://github.com/AnkiQuest/Anki-Android-Backend/actions/workflows/build-quick.yml/badge.svg)](https://github.com/AnkiQuest/Anki-Android-Backend/actions/workflows/build-quick.yml)
 
 Releases are published to Maven Central as `org.ankiquest:ankiquest-backend-android`,
 `org.ankiquest:ankiquest-backend-core` and `org.ankiquest:ankiquest-android-backend-testing`;
 AnkiQuest-Android consumes them. Issues live in [this repository's
-tracker](https://github.com/AnkiQuest/AnkiQuest-Android-Backend/issues) and binaries in
-[Releases](https://github.com/AnkiQuest/AnkiQuest-Android-Backend/releases).
+tracker](https://github.com/AnkiQuest/Anki-Android-Backend/issues) and binaries in
+[Releases](https://github.com/AnkiQuest/Anki-Android-Backend/releases).
 
 An interface for accessing Anki Desktop's Rust backend inside AnkiDroid. This
 allows AnkiDroid to re-use the computer version's business logic and webpages,
@@ -182,7 +182,7 @@ emulator/device (arm64 on M1 Macs), and run unit tests.
 
 Only the current platform is built by default. In CI, the .aar and .jar files
 are built for multiple platforms, so one release library can be used on a variety
-of devices. See [the release workflow](https://github.com/AnkiQuest/AnkiQuest-Android-Backend/blob/master/.github/workflows/build-release.yml) for how this is done.
+of devices. See [the release workflow](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/build-release.yml) for how this is done.
 
 ### Testing with a specific version of anki
 
