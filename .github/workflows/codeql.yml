@@ -11,7 +11,7 @@
 #
 name: "CodeQL"
 
-# master: AnkiQuest-Android-Backend's default branch
+# master: AnkiQuest/Anki-Android-Backend's default branch
 on:
   push:
     branches: [ "main", "master" ]
