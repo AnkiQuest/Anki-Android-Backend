@@ -15,10 +15,12 @@ def gitHead = { File repo ->
     }.standardOutput.asText.map { it.trim() }
 }
 
+<<<<<<< HEAD
 def generateBuildConfig = tasks.register("generateBuildConfig", GenerateBuildConfigTask) {
     ankiCommitHash = gitHead(new File(rootDir, "anki"))
     backendGitCommitHash = gitHead(rootDir)
-    ankiDesktopVersion = providers.gradleProperty("VERSION_NAME").map { it.replaceFirst(/.*anki/, "") }
+    // The version of the core that is built in (anki/.version), not the release name (kuma3)
+    ankiDesktopVersion = providers.fileContents(rootProject.layout.projectDirectory.file("anki/.version")).asText.map { it.trim() }
     cargoLock = rootProject.file("Cargo.lock")
     outputDir = layout.buildDirectory.dir("generated/source/buildConfig")
 }
@@ -31,6 +33,18 @@ java {
 tasks.withType(KotlinCompile).configureEach {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_11
+=======
+// Generate BuildConfig
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        def generateBuildConfig = tasks.register("generate${variant.name.capitalize()}BuildConfig", GenerateBuildConfigTask) {
+            ankiCommitHash = gitHead(new File(rootDir, "anki"))
+            backendGitCommitHash = gitHead(rootDir)
+            ankiDesktopVersion = providers.fileContents(rootProject.layout.projectDirectory.file("anki/.version")).asText.map { it.trim() }
+            cargoLock = rootProject.file("Cargo.lock")
+        }
+        variant.sources.kotlin.addGeneratedSourceDirectory(generateBuildConfig) { it.outputDir }
+>>>>>>> eb3e43ee1e8fd927648b19b5c7c7114bb90e3d21
     }
 }
 
