@@ -18,7 +18,8 @@ def gitHead = { File repo ->
 def generateBuildConfig = tasks.register("generateBuildConfig", GenerateBuildConfigTask) {
     ankiCommitHash = gitHead(new File(rootDir, "anki"))
     backendGitCommitHash = gitHead(rootDir)
-    ankiDesktopVersion = providers.gradleProperty("VERSION_NAME").map { it.replaceFirst(/.*anki/, "") }
+    // The version of the core that is built in (anki/.version), not the release name (kuma3)
+    ankiDesktopVersion = providers.fileContents(rootProject.layout.projectDirectory.file("anki/.version")).asText.map { it.trim() }
     cargoLock = rootProject.file("Cargo.lock")
     outputDir = layout.buildDirectory.dir("generated/source/buildConfig")
 }
