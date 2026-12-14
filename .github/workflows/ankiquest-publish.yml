@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 name: AnkiQuest build and publish
 
 # Builds librsdroid for arm64-v8a, armeabi-v7a, x86_64 and x86, the JVM core
@@ -107,7 +108,7 @@ jobs:
     needs: version
     permissions:
       contents: write # for the release tag
-      actions: write # to dispatch to AnkiQuest-Sync
+      actions: write # to dispatch to AnkiQuest/Infra
     # macOS: the Robolectric JAR carries host libraries for macOS, Linux and
     # Windows, which only the macOS multi-arch build produces
     runs-on: macos-26
@@ -291,15 +292,15 @@ jobs:
           git tag "v$VERSION"
           git push origin "v$VERSION"
 
-      - name: Tell AnkiQuest-Sync the version is published
+      - name: Tell AnkiQuest/Infra the version is published
         if: needs.version.outputs.publish == 'true'
         env:
           VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::FORK_SYNC_TOKEN is not set; AnkiQuest-Sync must open the pin bump pull request by hand (its own daily run would also find a missed version)."
+            echo "::warning::FORK_SYNC_TOKEN is not set; AnkiQuest/Infra must open the pin bump pull request by hand (its own daily run would also find a missed version)."
             exit 0
           fi
-          gh api repos/AnkiQuest/AnkiQuest-Sync/dispatches -F event_type=backend-published -f "client_payload[version]=$VERSION"
+          gh api repos/AnkiQuest/Infra/dispatches -F event_type=backend-published -f "client_payload[version]=$VERSION"
           echo "Sent backend-published for $VERSION"

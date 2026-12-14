@@ -48,16 +48,26 @@ updates:
   open-pull-requests-limit: 10
   commit-message:
     prefix: "chore(deps)"
-# flake.lock, which pins AnkiQuest/Dev, the dev shell's toolchain.
+# flake.lock, which pins AnkiQuest/Infra, the dev shell's toolchain.
 - package-ecosystem: nix
   directory: "/"
   schedule:
     interval: weekly
   cooldown:
     default-days: 7
+    # AnkiQuest/Infra is our own, so it needs no cooldown.
+    exclude: ["ankiquest-dev"]
   groups:
     nix:
       patterns:
         - "*"
+  commit-message:
+    prefix: "chore(deps)"
+# The anki submodule, on AnkiQuest-Anki's master. It is our own fork, so it
+# needs no cooldown.
+- package-ecosystem: gitsubmodule
+  directory: "/"
+  schedule:
+    interval: daily
   commit-message:
     prefix: "chore(deps)"
