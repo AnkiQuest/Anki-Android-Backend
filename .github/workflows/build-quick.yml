@@ -288,7 +288,7 @@ jobs:
             ./gradlew rsdroid-instrumented:connectedCheck
 
       - name: Upload backend core JARs as artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: '!cancelled()'
         with:
           name: rsdroid-core-${{ matrix.os }}
@@ -296,7 +296,7 @@ jobs:
           path: rsdroid/build/libs
 
       - name: Upload Android wrapper AAR as artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: '!cancelled()'
         with:
           name: rsdroid-android-aar-${{ matrix.os }}
@@ -304,7 +304,7 @@ jobs:
           path: rsdroid-android/build/outputs/aar
 
       - name: Upload rsdroid-robo JAR as artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: '!cancelled()'
         with:
           name: rsdroid-robo-${{ matrix.os }}
@@ -312,7 +312,7 @@ jobs:
           path: rsdroid-testing/build/libs
 
       - name: Upload Instrumented Test Results
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && contains(matrix.os, 'ubuntu') }}
         with:
           name: ${{ matrix.name }}-androidTest-results
@@ -321,14 +321,14 @@ jobs:
             rsdroid-instrumented/build/reports/androidTests
 
       - name: Upload Emulator Log
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && contains(matrix.os, 'ubuntu') }}
         with:
           name: ${{ matrix.name }}-adb_logs
           path: adb-log.txt
 
       - name: Upload Emulator Screen Record
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && contains(matrix.os, 'ubuntu') }}
         with:
           name: ${{ matrix.name }}-adb_video
