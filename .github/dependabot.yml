@@ -69,7 +69,7 @@ updates:
     prefix: "chore(deps)"
 # The anki submodule, on AnkiQuest-Anki's master. It is our own fork, so it
 # needs no cooldown.
-- package-ecosystem: gitsubmodule
+- package-ecosystem: gitsubmodule # zizmor: ignore[dependabot-cooldown]
   directory: "/"
   schedule:
     interval: daily
