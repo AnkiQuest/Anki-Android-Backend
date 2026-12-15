@@ -194,13 +194,21 @@ jobs:
         cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
     - name: Build all (current platform)
+      # retries: the build resolves dependencies from Maven Central, which
+      # rate-limits a run; the same bounded retry the release workflow uses
       if: matrix.build-mode == 'manual'
-      run: |
-        cargo run -p build_rust
-        # 'build test -x check': compile everything and run unit tests, but skip
-        # the other 'check' tasks (ktlint, Android Lint) which normal CI covers
-        # TODO: Only compile tests for CodeQL, don't run them
-        ./gradlew build test -x check
+      uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+      with:
+        timeout_minutes: 90
+        max_attempts: 3
+        retry_wait_seconds: 0
+        retry_on: error
+        command: |
+          cargo run -p build_rust
+          # 'build test -x check': compile everything and run unit tests, but skip
+          # the other 'check' tasks (ktlint, Android Lint) which normal CI covers
+          # TODO: Only compile tests for CodeQL, don't run them
+          ./gradlew build test -x check
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
