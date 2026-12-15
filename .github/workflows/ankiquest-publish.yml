@@ -83,8 +83,7 @@ jobs:
   build:
     needs: version
     permissions:
-      contents: write # for the release tag
-      actions: write # to dispatch to AnkiQuest/Infra
+      contents: write # for the release tag; the Infra dispatch carries FORK_SYNC_TOKEN
     # macOS: the Robolectric JAR carries host libraries for macOS, Linux and
     # Windows, which only the macOS multi-arch build produces
     runs-on: macos-26
