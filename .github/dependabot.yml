@@ -7,6 +7,10 @@ updates:
   open-pull-requests-limit: 10
   cooldown:
     default-days: 7
+  ignore:
+    # AnkiDroid's slf4j-timber bridge needs 1.7.x (Slf4jBindingTest)
+    - dependency-name: "org.slf4j:*"
+      update-types: ["version-update:semver-major"]
   commit-message:
     prefix: "chore(deps)"
 # The commit SHAs third-party actions are pinned to. AnkiQuest's own
