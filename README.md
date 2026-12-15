@@ -204,27 +204,30 @@ then run `cargo check` to update our Cargo.lock with any updated versions from t
 
 ### Creating and Publishing a release
 
-Let's now consider that you want to release a new version of the back-end.
+Releases are automatic: [the publish workflow](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/ankiquest-publish.yml)
+builds, publishes and tags on its own. Let's consider that you want to release
+a new version of the back-end.
 
 1. Find the latest stable version of Anki. You can find the latest tag by
 running `git tag|sort -V|tail -n1` in the `anki` directory. Let's call it
 version $ANKI_VERSION.
 1. Ensure you are testing and building the back-end against this version (see
 preceding section to learn how to do it).
-1. In `Anki-Android-Backend/gradle.properties` you will need to update
-`VERSION_NAME`. Its value is of the form
-`$BACKEND_VERSION-$ANKI_VERSION`. `$ANKI_VERSION` should be as defined
-above. `$BACKEND_VERSION` should be incremented compared to the last release.
-1. Run the Github workflow `Build release (from macOS)` manually with a
-string argument (I typically use `shipit`, but any string will work) - this will
-trigger a full release build ready for upload to maven.
-1. Check the workflow logs for the link to Maven Central where **if you have a
-Maven Central user with permissions (like David A and Mike H - ask if you want
-permission)** you may "close" the repository" then after a short wait "release"
-the repository.
-1. Head over to the main `Anki-Android` repository and update the
-`AnkiDroid/build.gradle` file there to adopt the new backend version once it
-shows up in
+1. In `gradle.properties`, raise `VERSION_NAME`. Its value is of the form
+`$BACKEND_VERSION-$ANKI_VERSION-ankiquest.<n>`, where `$ANKI_VERSION` is the
+Anki version above and `<n>` is one more than the last release of the same
+`$BACKEND_VERSION-$ANKI_VERSION`.
+1. Merge the raise to `master`. The publish workflow runs on every push to
+`master` (and on a manual dispatch): it builds the AAR and JAR for four ABIs on
+macOS, checks the AAR, and publishes `org.ankiquest:ankiquest-backend-android`,
+`ankiquest-backend-core` and `ankiquest-android-backend-testing` to Maven
+Central because that `VERSION_NAME` is not released yet. It also tags
+`v$VERSION_NAME`.
+1. The workflow then notifies AnkiQuest/Infra, whose backend-bump job updates
+AnkiQuest-Android to the new version in `gradle/libs.versions.toml` and opens a
+pull request for it. Nothing is closed or released by hand.
+
+The published version shows up in
 https://repo1.maven.org/maven2/org/ankiquest/ankiquest-backend-android/
 
 ## test library copies
