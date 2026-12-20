@@ -1,0 +1,41 @@
+# Area labels for pull requests, applied by actions/labeler in
+# AnkiQuest/Infra's reusable pr-labels.yml. A label is removed again when a
+# later push no longer touches its paths; labels not listed here are never
+# touched. Each AnkiQuest repository has its own paths; every label here must
+# be in labels.json in AnkiQuest/Infra.
+
+rust:
+  - changed-files:
+      - any-glob-to-any-file:
+          - rsdroid/**
+          - rslib-bridge/**
+          - build_rust/**
+          - Cargo.toml
+          - Cargo.lock
+          - .cargo/**
+
+android:
+  - changed-files:
+      - any-glob-to-any-file:
+          - rsdroid-android/**
+          - rsdroid-instrumented/**
+          - gradle/**
+          - buildSrc/**
+          - "*.gradle"
+          - "*.gradle.kts"
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file:
+          - rsdroid-testing/**
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - docs/**
+          - "**/*.md"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**
