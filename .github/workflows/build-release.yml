@@ -1,11 +1,13 @@
 name: Build release (from macOS)
+# AnkiQuest: this workflow also publishes to Maven Central. A run on master
+# (a push, the nightly or a manual one) publishes VERSION_NAME from gradle.properties when that
+# version is not released yet (no tag v<version>, not on Maven Central), then
+# tags it; the version job decides. Secrets: MAVEN_CENTRAL_USERNAME and
+# MAVEN_CENTRAL_PASSWORD (a Central Portal user token for the org.ankiquest
+# namespace), SIGNING_PRIVATE_KEY and SIGNING_PASSWORD (the GPG key that signs
+# the artefacts).
 on:
   workflow_dispatch:
-    inputs:
-      mavenPublish:
-        description: "Publish artifacts to Maven Central? non-empty to publish, empty to skip publish"
-        required: false
-        type: string
   schedule:
     - cron: "0 0 * * *"
   pull_request:
@@ -15,6 +17,13 @@ on:
   push:
     branches:
       - master
+    # AnkiQuest: docs-only changes cannot publish, so they skip the run
+    paths-ignore:
+      - "**.md"
+      - "LICENSE*"
+      - "LICENSES/**"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
   merge_group:
 
 env:
@@ -28,8 +37,10 @@ env:
   CARGO_PROFILE_RELEASE_LTO: fat
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.event.inputs.mavenPublish }}-release
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-release
+  # AnkiQuest: runs on master may publish, so they go one at a time and are
+  # never cancelled; pull request runs still cancel.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -66,8 +77,42 @@ jobs:
           # Without the secret the action falls back to fallback-runner.
           github-token: ${{ secrets.MIKE_HARDY_ORG_ADMIN_KEY }}
 
+  # AnkiQuest: which version this is, and whether this run publishes it
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      publish: ${{ steps.read.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: read
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          # Only from master, never pull requests, other branches or the merge queue
+          if [ "$REF" != "refs/heads/master" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Released already: tagged, or on Maven Central
+          pom="https://repo1.maven.org/maven2/org/ankiquest/ankiquest-backend-android/$version/ankiquest-backend-android-$version.pom"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || curl -sfI "$pom" > /dev/null; then
+            echo "$version is released already"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$version is new: publishing"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
   build:
-    needs: determine-macos-runner
+    needs: [determine-macos-runner, version]
     runs-on: ${{ fromJson(needs.determine-macos-runner.outputs.runner) }}
     timeout-minutes: 180
     steps:
@@ -85,6 +130,25 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
           echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      # AnkiQuest: the weights have no public licence, so fail if any reach
+      # the build
+      - name: Check that no model weights are present
+        run: |
+          weights=$( { git ls-files; git -C anki ls-files | sed 's#^#anki/#'; } \
+            | grep -E '\.(bin|pth|pt|safetensors|onnx)$' || true)
+          if [ -n "$weights" ]; then
+            echo "Model weights found:"
+            echo "$weights"
+            exit 1
+          fi
+
+      # AnkiQuest: install what rust-toolchain.toml (here and in the anki
+      # submodule) pins, before any cargo or rustup call below
+      - name: Install the pinned Rust toolchain
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          (cd anki && rustup show active-toolchain || rustup toolchain install)
 
       - name: Restore Rust Cache
         if: contains(runner.environment, 'self-hosted') == false
@@ -154,7 +218,7 @@ jobs:
         run: ./anki/tools/install-n2
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         timeout-minutes: 5
         with:
           # Use open source provider: https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#basic-caching
@@ -173,6 +237,14 @@ jobs:
           retry_wait_seconds: 0
           retry_on: error
           command: ./build.sh
+
+      # AnkiQuest: the published AAR must carry every ABI the app runs on
+      - name: Check the AAR holds all four ABIs
+        run: |
+          aar=$(ls rsdroid-android/build/outputs/aar/*-release.aar | head -n1)
+          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+            unzip -l "$aar" | grep -q "jni/$abi/librsdroid.so" || { echo "missing $abi in $aar"; exit 1; }
+          done
 
       - name: Upload backend core JARs as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -195,34 +267,6 @@ jobs:
           if-no-files-found: error
           path: rsdroid-testing/build/libs
 
-      # following steps only run on workflow dispatch
-
-      - name: Publish backend core JAR and Android wrapper AAR to Maven
-        if: "${{ github.event.inputs.mavenPublish != '' && github.event_name == 'workflow_dispatch'}}"
-        env:
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_PRIVATE_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-        run: |
-          ./gradlew rsdroid:publishAllPublicationsToMavenCentral rsdroid-android:publishAllPublicationsToMavenCentral -DtestBuildType=release -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
-
-      - name: Publish JAR to Maven
-        if: "${{ github.event.inputs.mavenPublish != '' && github.event_name == 'workflow_dispatch'}}"
-        env:
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_PRIVATE_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-        run: |
-          export ANKIDROID_LINUX_CC=x86_64-unknown-linux-gnu-gcc
-          export ANKIDROID_MACOS_CC=cc
-          export RUST_DEBUG=1
-          export RUST_BACKTRACE=1
-          export RUST_LOG=trace
-          export NO_CROSS=true
-          ./gradlew rsdroid-testing:publishAllPublicationsToMavenCentral -Dorg.gradle.project.macCC=$ANKIDROID_MACOS_CC -DtestBuildType=debug -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
-
       - name: Save Rust Cache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.ref == 'refs/heads/master'
@@ -236,3 +280,61 @@ jobs:
             anki/out/extracted
             anki/out/node_modules
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
+
+      # AnkiQuest: publishing, only when the version job found a version that
+      # is not released yet
+      - name: Publish core JAR and Android AAR to Maven Central
+        if: needs.version.outputs.publish == 'true'
+        env:
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_PRIVATE_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          ./gradlew rsdroid:publishAllPublicationsToMavenCentral rsdroid-android:publishAllPublicationsToMavenCentral -DtestBuildType=release -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
+
+      - name: Publish Robolectric JAR to Maven Central
+        if: needs.version.outputs.publish == 'true'
+        env:
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_PRIVATE_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          export ANKIDROID_LINUX_CC=x86_64-unknown-linux-gnu-gcc
+          export ANKIDROID_MACOS_CC=cc
+          export NO_CROSS=true
+          ./gradlew rsdroid-testing:publishAllPublicationsToMavenCentral -Dorg.gradle.project.macCC=$ANKIDROID_MACOS_CC -DtestBuildType=debug -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
+
+  # AnkiQuest: a job of its own, so no build gets write access
+  tag:
+    needs: [version, build]
+    if: needs.version.outputs.publish == 'true'
+    permissions:
+      contents: write # for the release tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tag the release
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git tag "v$VERSION"
+          git push origin "v$VERSION"
+
+      - name: Tell AnkiQuest/Infra the version is published
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::FORK_SYNC_TOKEN is not set; AnkiQuest/Infra must open the pin bump pull request by hand (its own daily run would also find a missed version)."
+            exit 0
+          fi
+          gh api repos/AnkiQuest/Infra/dispatches -F event_type=backend-published -f "client_payload[version]=$VERSION"
+          echo "Sent backend-published for $VERSION"
