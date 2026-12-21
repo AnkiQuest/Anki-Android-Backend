@@ -219,7 +219,7 @@ Anki version above and `<n>` is one more than the last release of the same
 `$BACKEND_VERSION-$ANKI_VERSION`.
 1. Merge the raise to `master`. The publish workflow runs on every push to
 `master` (and on a manual dispatch): it builds the AAR and JAR for four ABIs on
-macOS, checks the AAR, and publishes `org.ankiquest:ankiquest-backend-android`,
+Linux, checks the AAR, and publishes `org.ankiquest:ankiquest-backend-android`,
 `ankiquest-backend-core` and `ankiquest-android-backend-testing` to Maven
 Central because that `VERSION_NAME` is not released yet. It also tags
 `v$VERSION_NAME`.
