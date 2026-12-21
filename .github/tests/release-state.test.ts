@@ -12,6 +12,9 @@ const workflow = fs.readFileSync(
 const readStep = workflow.match(/^ {6}- id: read\n((?: {8,}.*\n|\n)+)/m)?.[1];
 const detector = readStep?.match(/^ {8}run: \|\n((?: {10,}.*\n|\n)+)/m)?.[1]
     .replace(/^ {10}/gm, "");
+const visibilityStep = workflow.match(/^ {6}- name: Wait for Maven Central\n((?: {8,}.*\n|\n)+)/m)?.[1];
+const visibility = visibilityStep?.match(/^ {8}run: \|\n((?: {10,}.*\n|\n)+)/m)?.[1]
+    .replace(/^ {10}/gm, "");
 const VERSION = "0.1.77-anki26.11-ankiquest.99";
 const COORDINATES = [
     "ankiquest-backend-android",
@@ -56,6 +59,10 @@ case "$url" in
     */ankiquest-android-backend-testing/"$VERSION"/ankiquest-android-backend-testing-"$VERSION".pom) id=ankiquest-android-backend-testing; status="$TESTING" ;;
     *) exit 99 ;;
 esac
+if [ "$status" = delayed ]; then
+    status=404
+    if grep -Fqx "$id" "$CALLS"; then status=200; fi
+fi
 printf '%s\\n' "$id" >> "$CALLS"
 if [ "$status" = network ]; then
     [ "$write_status" = no ] || printf 000
@@ -66,20 +73,21 @@ if [ "$fail" = yes ] && [ "$status" -ge 400 ]; then exit 22; fi
 `;
 
 function decide({ tag = "absent", android = "404", core = "404", testing = "404",
-    ref = "refs/heads/master" } = {}) {
-    assert.ok(detector, "release decision step not found");
+    ref = "refs/heads/master" } = {}, step = detector) {
+    assert.ok(step, "workflow step not found");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-publish-test-"));
     try {
         const bin = path.join(dir, "bin");
         fs.mkdirSync(bin);
         fs.writeFileSync(path.join(bin, "git"), gitStub, { mode: 0o700 });
         fs.writeFileSync(path.join(bin, "curl"), curlStub, { mode: 0o700 });
+        fs.writeFileSync(path.join(bin, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
         fs.writeFileSync(path.join(dir, "gradle.properties"), `VERSION_NAME=${VERSION}\n`);
         const output = path.join(dir, "output");
         const calls = path.join(dir, "calls");
         fs.writeFileSync(output, "");
         fs.writeFileSync(calls, "");
-        const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", detector], {
+        const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step], {
             cwd: dir,
             env: {
                 PATH: bin + path.delimiter + "/usr/bin:/bin",
@@ -150,5 +158,44 @@ for (const ref of ["refs/heads/another-branch", "refs/pull/42/merge", "refs/head
         assert.equal(result.status, 0, result.diagnostic);
         assert.match(result.output, /^publish=false$/m);
         assert.deepEqual(result.calls, []);
+    });
+}
+
+test("wait for Maven visibility before tagging or notifying Infra", () => {
+    const job = workflow.slice(workflow.indexOf("\n  tag:\n"));
+    const wait = job.indexOf("- name: Wait for Maven Central");
+    assert.ok(visibility, "missing Maven visibility check");
+    assert.match(visibilityStep, /timeout-minutes: 12/);
+    assert.ok(wait > 0 && wait < job.indexOf("git tag "));
+    assert.ok(job.indexOf("git tag ") < job.indexOf("gh api repos/AnkiQuest/Infra/dispatches"));
+    assert.doesNotMatch(visibilityStep, /continue-on-error|GH_TOKEN|secrets\./);
+});
+
+function observePublication(testing) {
+    assert.ok(visibility);
+    return decide({ android: "200", core: "200", testing }, visibility);
+}
+
+test("all modules appear immediately", () => {
+    const result = observePublication("200");
+    assert.equal(result.status, 0, result.diagnostic);
+    assert.deepEqual(result.calls, COORDINATES);
+});
+test("testing becomes visible after Android and core", () => {
+    const result = observePublication("delayed");
+    assert.equal(result.status, 0, result.diagnostic);
+    assert.deepEqual(result.calls, [...COORDINATES, ...COORDINATES]);
+});
+test("a missing testing POM exhausts the bounded wait", () => {
+    const result = observePublication("404");
+    refused(result);
+    assert.equal(result.calls.length, 20 * COORDINATES.length);
+    assert.match(result.diagnostic, /retry the tag job/i);
+});
+for (const status of ["301", "403", "network", "503"]) {
+    test(`unverified publication (${status}) stops before tagging`, () => {
+        const result = observePublication(status);
+        refused(result);
+        assert.deepEqual(result.calls, COORDINATES);
     });
 }
