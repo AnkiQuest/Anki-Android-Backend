@@ -8,14 +8,15 @@
           "nixpkgs"
         ],
         "nixpkgs-x86_64-darwin": "nixpkgs-x86_64-darwin",
-        "rust-overlay": "rust-overlay"
+        "rust-overlay": "rust-overlay",
+        "terranix": "terranix"
       },
       "locked": {
-        "lastModified": 1797596835,
-        "narHash": "sha256-bG9xGUx8rtRdueTfG8q8V6wc8dFp7lijyfnzZR2u7dA=",
+        "lastModified": 1797865651,
+        "narHash": "sha256-I1OC37P5McoOc5nlPLwFlCStghBCrCtzyXaTBh8y63s=",
         "owner": "AnkiQuest",
         "repo": "Infra",
-        "rev": "eae76e566d0d97855fe1a5680348aea2b2c697aa",
+        "rev": "476f3f4b29f93405421efcad6e6c9eede83d6a46",
         "type": "github"
       },
       "original": {
@@ -48,10 +49,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1796591634,
-        "narHash": "sha256-IZQXVfDEH3uBVS77qbAltNd0Fjx832dkcCbbWFV4M3w=",
+        "lastModified": 1796818278,
+        "narHash": "sha256-UDbZeGnNNjHPmTHEBTT4+g99kAHvrhlDXXa0uiOWQ3w=",
         "ref": "refs/heads/master",
-        "rev": "47d60cdb05938286ffaa99a5a8bdb88fff23b983",
+        "rev": "e87288a41938a084dc87b761627fcff734fe8eb1",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/nix-darwin/nix-darwin"
@@ -103,11 +104,11 @@
     },
     "nixpkgs-x86_64-darwin": {
       "locked": {
-        "lastModified": 1796961681,
-        "narHash": "sha256-II7rloIL0khsQcH7Sym6bA0BwzdWmdboUrTLPbq8pxM=",
-        "rev": "d80303f81960ce9fb2a936d5346dc2d84b847b6f",
+        "lastModified": 1797294582,
+        "narHash": "sha256-Gv9NjpST8mwsa52S0feJQW3beObVV/juYfvHy63J7t8=",
+        "rev": "30b364446a7aa3aeffd1995c318a599063e6d541",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/26.05/nixos-26.05.15885.d80303f81960/nixexprs.tar.xz"
+        "url": "https://releases.nixos.org/nixos/26.05/nixos-26.05.15995.30b364446a7a/nixexprs.tar.xz"
       },
       "original": {
         "type": "tarball",
@@ -128,10 +129,10 @@
         ]
       },
       "locked": {
-        "lastModified": 1796551691,
-        "narHash": "sha256-6bXEjVZ9ZLtXiCQEyTBYIllCpCq3DokJT1bHLCYoWbw=",
+        "lastModified": 1796826847,
+        "narHash": "sha256-YDaJSc5ZB3oIet8ib5qS0VUgVzPXY9R96CQ+pA+VtP0=",
         "ref": "refs/heads/master",
-        "rev": "3634862b2b099c01fad1fad1be7896458f22a279",
+        "rev": "0e754f122e4ba67a11066ca5e6c469e421a083cc",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/oxalica/rust-overlay"
@@ -140,6 +141,23 @@
         "shallow": true,
         "type": "git",
         "url": "https://github.com/oxalica/rust-overlay"
+      }
+    },
+    "terranix": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1794690605,
+        "narHash": "sha256-EGpG3et0sMZEVYBV5fsH3zHp40mjPm6xxsTUOhxJKbc=",
+        "ref": "refs/heads/main",
+        "rev": "163b78792792fcdf24571856028997d0dd5b2e9a",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/terranix/terranix"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/terranix/terranix"
       }
     }
   },
