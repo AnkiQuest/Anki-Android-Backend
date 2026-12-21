@@ -25,48 +25,17 @@ permissions:
   contents: read
 
 jobs:
-  # We want to generate our matrix dynamically
-  # Initial job generates the matrix as a JSON, and following job will use deserialize and use the result
-  matrix_prep:
-    # Do not run the scheduled jobs on forks
-    if: (github.event_name == 'schedule' && github.repository == 'AnkiQuest/Anki-Android-Backend') || (github.event_name != 'schedule')
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.build-matrix.outputs.result }}
-    steps:
-      - id: build-matrix
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            // AnkiQuest: no macOS, nobody develops on it
-            let osArray = ["ubuntu-latest", "windows-latest"]
-
-            let includeArray = [];
-            for(const os of osArray) {
-              // we do this work to define 'name' so we don't need to update branch protection rules
-              // if the os changes, the name is used in the expanded workflow run name, which is then
-              // used as a "required check" on branch protection merge rules, this keeps it stable
-              // even if "macos-15" changes to "macos-latest" in the future so we just change the list here
-              // but don't have to go into organization settings / protection rules etc etc
-              includeArray.push({"os": os, "name": os.split('-')[0]});
-            }
-            return {
-              "os": osArray,
-              "include": includeArray,
-            }
-      - name: Debug Output
-        env:
-          MATRIX: ${{ steps.build-matrix.outputs.result }}
-        run: echo "$MATRIX"
-
-  # This uses the matrix generated from the matrix-prep stage
   build:
-    needs: matrix_prep
     # Do not run the scheduled jobs on forks
     if: (github.event_name == 'schedule' && github.repository == 'AnkiQuest/Anki-Android-Backend') || (github.event_name != 'schedule')
     strategy:
       fail-fast: false
-      matrix: ${{fromJson(needs.matrix_prep.outputs.matrix)}}
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: ubuntu
+          - os: windows-latest
+            name: windows
     runs-on: ${{ matrix.os }}
     timeout-minutes: 80
     # Stable name so branch protection required checks set is stable regardless of runner version (-latest, -15, etc)

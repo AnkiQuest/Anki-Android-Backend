@@ -429,7 +429,7 @@ fn ts_imported_funcs(code: String, query: &str) -> Result<Vec<String>> {
     let mut imports = vec![];
     let mut matches = query_cursor.matches(&query, tree.root_node(), code_bytes);
     while let Some(item) = matches.next() {
-        let captures = item.captures;
+        let captures = item.captures();
         // The name of an import. E.g. "importDone" if the import line is:
         // "import { importDone } from "@generated/backend";
         // Should always be the first captured field.

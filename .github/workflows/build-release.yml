@@ -57,6 +57,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test release decision
+        run: node --experimental-strip-types --test .github/tests/release-state.test.ts
+
       - id: read
         env:
           REF: ${{ github.ref }}
@@ -70,14 +73,40 @@ jobs:
             exit 0
           fi
 
-          # Released already: tagged, or on Maven Central
-          pom="https://repo1.maven.org/maven2/org/ankiquest/ankiquest-backend-android/$version/ankiquest-backend-android-$version.pom"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || curl -sfI "$pom" > /dev/null; then
-            echo "$version is released already"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
+          # An unreachable tag listing is different from a missing tag.
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            tag=present
           else
-            echo "$version is new: publishing"
+            case "$?" in
+              2) tag=absent ;;
+              *) echo "::error::Cannot check the Git tag for $version"; exit 1 ;;
+            esac
+          fi
+
+          # Publishing the testing module is a separate Gradle invocation.
+          # An earlier run may have published only some of the artifacts.
+          repository=https://repo1.maven.org/maven2/org/ankiquest
+          for artifact in ankiquest-backend-android ankiquest-backend-core ankiquest-android-backend-testing; do
+            pom="$repository/$artifact/$version/$artifact-$version.pom"
+            if ! status=$(curl --silent --show-error --head --max-time 30 --output /dev/null --write-out '%{http_code}' "$pom"); then
+              echo "::error::Cannot check $artifact $version on Maven Central"
+              exit 1
+            fi
+            case "$tag:$status" in
+              present:200|absent:404) ;;
+              present:404|absent:200)
+                echo "::error::Partial release of $version (tag $tag, $artifact HTTP $status). Recover the original build or use a new version."
+                exit 1 ;;
+              *)
+                echo "::error::Unexpected HTTP $status for $artifact $version on Maven Central"
+                exit 1 ;;
+            esac
+          done
+
+          if [ "$tag" = absent ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -270,6 +299,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Gradle can finish before the public repository serves all three
+      # modules. A failed check must stop both the tag and the pin update.
+      - name: Wait for Maven Central
+        timeout-minutes: 12
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          repository=https://repo1.maven.org/maven2/org/ankiquest
+          for attempt in {1..20}; do
+            visible=true
+            for artifact in ankiquest-backend-android ankiquest-backend-core ankiquest-android-backend-testing; do
+              pom="$repository/$artifact/$VERSION/$artifact-$VERSION.pom"
+              if ! status=$(curl --silent --show-error --head --max-time 10 --output /dev/null --write-out '%{http_code}' "$pom"); then
+                echo "::error::Cannot verify $artifact $VERSION. Retry the tag job from this run."
+                exit 1
+              fi
+              case "$status" in
+                200) ;;
+                404) visible=false; echo "Waiting for $artifact $VERSION ($attempt/20)" ;;
+                *) echo "::error::$artifact $VERSION returned HTTP $status. Retry the tag job from this run."; exit 1 ;;
+              esac
+            done
+            if [ "$visible" = true ]; then exit 0; fi
+            if [ "$attempt" -lt 20 ]; then sleep 20; fi
+          done
+          echo "::error::Maven Central has not exposed all three POMs. Retry the tag job from this run without republishing."
+          exit 1
 
       - name: Tag the release
         env:
