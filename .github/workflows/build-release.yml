@@ -88,6 +88,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test release decision
+        run: node --experimental-strip-types --test .github/tests/release-state.test.ts
+
       - id: read
         env:
           REF: ${{ github.ref }}
