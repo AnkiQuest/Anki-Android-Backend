@@ -31,10 +31,8 @@ updates:
   commit-message:
     prefix: ci
 - package-ecosystem: cargo
-  directories:
-    - "/"
-    - "/build_rust"
-    - "/rslib-bridge"
+  # The workspace root; it covers build_rust and rslib-bridge.
+  directory: "/"
   schedule:
     interval: daily
   cooldown:
