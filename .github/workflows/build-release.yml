@@ -1,4 +1,4 @@
-name: Build release (from macOS)
+name: Build release
 # AnkiQuest: this workflow also publishes to Maven Central. A run on master
 # (a push, the nightly or a manual one) publishes VERSION_NAME from gradle.properties when that
 # version is not released yet (no tag v<version>, not on Maven Central), then
@@ -46,37 +46,6 @@ permissions:
   contents: read
 
 jobs:
-  # We may have a self-hosted runner available for macOS. Use it if so.
-  determine-macos-runner:
-    runs-on: ubuntu-latest
-    concurrency:
-      # AnkiQuest: one group per run. A shared group keeps one pending job and
-      # cancels the rest, which cancelled whole builds whenever two PRs ran.
-      group: runner-determination-${{ github.run_id }}
-      cancel-in-progress: false
-    outputs:
-      runner: ${{ steps.determine-macos-runner.outputs.use-runner }}
-    steps:
-      - name: Wait for possible parallel workflow run job startup lag
-        # After runner choice, the job that will use it has unavoidable job startup lag
-        # Wait for that job start / runner state change before we choose the runner for this run
-        run: sleep 30
-      - name: Use self-hosted runner if online and not busy, otherwise public runner
-        id: determine-macos-runner
-        uses: mikehardy/runner-fallback-action@dc7732f9e532c451b2527b288ba8d58fd4b0a4ca # v1.1.0
-        with:
-          organization: "AnkiQuest"
-          # self-hosted runner label is configured in Tartelet app on runner host
-          primary-runner: "macos-selfhosted"
-          fallback-runner: "macos-26"
-          primaries-required: 1
-          fallback-on-error: true
-          # Actions secrets and Dependabot secrets are separate, and this is at org level::
-          # https://github.com/organizations/AnkiQuest/settings/secrets/dependabot
-          # https://github.com/organizations/AnkiQuest/settings/secrets/actions
-          # Without the secret the action falls back to fallback-runner.
-          github-token: ${{ secrets.MIKE_HARDY_ORG_ADMIN_KEY }}
-
   # AnkiQuest: which version this is, and whether this run publishes it
   version:
     runs-on: ubuntu-latest
@@ -141,8 +110,9 @@ jobs:
           fi
 
   build:
-    needs: [determine-macos-runner, version]
-    runs-on: ${{ fromJson(needs.determine-macos-runner.outputs.runner) }}
+    needs: version
+    # AnkiQuest: Linux, not upstream's macOS, see build_rust
+    runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,14 +121,6 @@ jobs:
 
       - name: Fetch submodules
         run: git submodule update --init
-
-      - name: Install macos self-hosted pre-requisites
-        # All platforms require cargo to build correctly, but our self-hosted tartelet
-        # image doesn't have cargo (or rustup) installed by default. Easily fixed
-        if: contains(runner.environment, 'self-hosted') && contains(runner.os, 'macOS')
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
 
       # AnkiQuest: the weights have no public licence, so fail if any reach
       # the build
@@ -180,7 +142,6 @@ jobs:
           (cd anki && rustup show active-toolchain || rustup toolchain install)
 
       - name: Restore Rust Cache
-        if: contains(runner.environment, 'self-hosted') == false
         id: rust-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -222,7 +183,6 @@ jobs:
 
       - name: Set NDK version
         run: |
-          ./.github/scripts/purge_ndk.sh ${ANDROID_NDK_VERSION}
           export ANDROID_NDK_LATEST_HOME="${ANDROID_SDK_ROOT}/ndk/${ANDROID_NDK_VERSION}"
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
           echo "ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME" >> $GITHUB_ENV
@@ -235,13 +195,9 @@ jobs:
 
       - name: Install Windows cross compiler
         run: |
-          brew install --quiet mingw-w64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
           x86_64-w64-mingw32-gcc -v
-
-      - name: Install Linux cross compiler
-        run: |
-          brew install --quiet MaterializeInc/crosstools/x86_64-unknown-linux-gnu
-          x86_64-unknown-linux-gnu-gcc -v
 
       - name: Setup N2
         run: ./anki/tools/install-n2
@@ -330,10 +286,7 @@ jobs:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
         run: |
-          export ANKIDROID_LINUX_CC=x86_64-unknown-linux-gnu-gcc
-          export ANKIDROID_MACOS_CC=cc
-          export NO_CROSS=true
-          ./gradlew rsdroid-testing:publishAllPublicationsToMavenCentral -Dorg.gradle.project.macCC=$ANKIDROID_MACOS_CC -DtestBuildType=debug -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
+          ./gradlew rsdroid-testing:publishAllPublicationsToMavenCentral -DtestBuildType=debug -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
 
   # AnkiQuest: a job of its own, so no build gets write access
   tag:
@@ -346,6 +299,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Gradle can finish before the public repository serves all three
+      # modules. A failed check must stop both the tag and the pin update.
+      - name: Wait for Maven Central
+        timeout-minutes: 12
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          repository=https://repo1.maven.org/maven2/org/ankiquest
+          for attempt in {1..20}; do
+            visible=true
+            for artifact in ankiquest-backend-android ankiquest-backend-core ankiquest-android-backend-testing; do
+              pom="$repository/$artifact/$VERSION/$artifact-$VERSION.pom"
+              if ! status=$(curl --silent --show-error --head --max-time 10 --output /dev/null --write-out '%{http_code}' "$pom"); then
+                echo "::error::Cannot verify $artifact $VERSION. Retry the tag job from this run."
+                exit 1
+              fi
+              case "$status" in
+                200) ;;
+                404) visible=false; echo "Waiting for $artifact $VERSION ($attempt/20)" ;;
+                *) echo "::error::$artifact $VERSION returned HTTP $status. Retry the tag job from this run."; exit 1 ;;
+              esac
+            done
+            if [ "$visible" = true ]; then exit 0; fi
+            if [ "$attempt" -lt 20 ]; then sleep 20; fi
+          done
+          echo "::error::Maven Central has not exposed all three POMs. Retry the tag job from this run without republishing."
+          exit 1
 
       - name: Tag the release
         env:
