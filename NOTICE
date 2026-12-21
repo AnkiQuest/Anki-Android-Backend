@@ -17,7 +17,10 @@ combined work.
 Files added by AnkiQuest (source files carry
 `SPDX-License-Identifier: AGPL-3.0-or-later`):
 
+- .github/labeler.yml
+- .github/workflows/ankiquest_labels.yml
 - .github/workflows/ankiquest-zizmor.yml
+- .github/workflows/pr-scan.yml
 - .github/zizmor.yml
 - flake.lock
 - flake.nix

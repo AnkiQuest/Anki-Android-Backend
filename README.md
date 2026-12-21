@@ -204,7 +204,7 @@ then run `cargo check` to update our Cargo.lock with any updated versions from t
 
 ### Creating and Publishing a release
 
-Releases are automatic: [the publish workflow](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/ankiquest-publish.yml)
+Releases are automatic: [the publish workflow](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/build-release.yml)
 builds, publishes and tags on its own. Let's consider that you want to release
 a new version of the back-end.
 
@@ -219,7 +219,7 @@ Anki version above and `<n>` is one more than the last release of the same
 `$BACKEND_VERSION-$ANKI_VERSION`.
 1. Merge the raise to `master`. The publish workflow runs on every push to
 `master` (and on a manual dispatch): it builds the AAR and JAR for four ABIs on
-macOS, checks the AAR, and publishes `org.ankiquest:ankiquest-backend-android`,
+Linux, checks the AAR, and publishes `org.ankiquest:ankiquest-backend-android`,
 `ankiquest-backend-core` and `ankiquest-android-backend-testing` to Maven
 Central because that `VERSION_NAME` is not released yet. It also tags
 `v$VERSION_NAME`.

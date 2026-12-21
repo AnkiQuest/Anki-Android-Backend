@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Area labels for pull requests, applied by actions/labeler in
 # AnkiQuest/Infra's reusable pr-labels.yml. A label is removed again when a
 # later push no longer touches its paths; labels not listed here are never
