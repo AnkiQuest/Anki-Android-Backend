@@ -104,14 +104,40 @@ jobs:
             exit 0
           fi
 
-          # Released already: tagged, or on Maven Central
-          pom="https://repo1.maven.org/maven2/org/ankiquest/ankiquest-backend-android/$version/ankiquest-backend-android-$version.pom"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null || curl -sfI "$pom" > /dev/null; then
-            echo "$version is released already"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
+          # An unreachable tag listing is different from a missing tag.
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            tag=present
           else
-            echo "$version is new: publishing"
+            case "$?" in
+              2) tag=absent ;;
+              *) echo "::error::Cannot check the Git tag for $version"; exit 1 ;;
+            esac
+          fi
+
+          # Publishing the testing module is a separate Gradle invocation.
+          # An earlier run may have published only some of the artifacts.
+          repository=https://repo1.maven.org/maven2/org/ankiquest
+          for artifact in ankiquest-backend-android ankiquest-backend-core ankiquest-android-backend-testing; do
+            pom="$repository/$artifact/$version/$artifact-$version.pom"
+            if ! status=$(curl --silent --show-error --head --max-time 30 --output /dev/null --write-out '%{http_code}' "$pom"); then
+              echo "::error::Cannot check $artifact $version on Maven Central"
+              exit 1
+            fi
+            case "$tag:$status" in
+              present:200|absent:404) ;;
+              present:404|absent:200)
+                echo "::error::Partial release of $version (tag $tag, $artifact HTTP $status). Recover the original build or use a new version."
+                exit 1 ;;
+              *)
+                echo "::error::Unexpected HTTP $status for $artifact $version on Maven Central"
+                exit 1 ;;
+            esac
+          done
+
+          if [ "$tag" = absent ]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
   build:
