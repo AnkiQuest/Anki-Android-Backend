@@ -204,7 +204,7 @@ then run `cargo check` to update our Cargo.lock with any updated versions from t
 
 ### Creating and Publishing a release
 
-Releases are automatic: [the publish workflow](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/ankiquest-publish.yml)
+Releases are automatic: [the publish workflow](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/build-release.yml)
 builds, publishes and tags on its own. Let's consider that you want to release
 a new version of the back-end.
 
