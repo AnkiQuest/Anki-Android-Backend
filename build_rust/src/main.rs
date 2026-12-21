@@ -5,7 +5,6 @@ use anyhow::Result;
 use camino::{Utf8Path, Utf8PathBuf};
 use std::collections::HashSet;
 use std::env;
-use std::env::consts::OS;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
@@ -280,24 +279,10 @@ fn build_robolectric_jni() -> Result<()> {
         |platform: &str, fname: &str| target_root.join(platform).join(release_dir).join(fname);
 
     if all_archs {
-        if cfg!(not(target_os = "macos")) {
-            panic!("Must be on macOS to do a multi-arch build.");
+        // AnkiQuest: Linux and Windows only, nobody runs the tests on macOS
+        if cfg!(not(target_os = "linux")) {
+            panic!("Must be on Linux to do a multi-arch build.");
         }
-
-        let mac_targets = &["x86_64-apple-darwin", "aarch64-apple-darwin"];
-        add_rust_targets(mac_targets)?;
-        for target in mac_targets {
-            build_rsdroid(is_release, target, target_root)?;
-        }
-        Command::new("lipo")
-            .arg("-create")
-            .args(&[
-                file_in_target("x86_64-apple-darwin", "librsdroid.dylib"),
-                file_in_target("aarch64-apple-darwin", "librsdroid.dylib"),
-            ])
-            .arg("-output")
-            .arg(jni_dir.join("librsdroid.dylib"))
-            .ensure_success()?;
 
         let linux_targets = &["x86_64-unknown-linux-gnu"];
         add_rust_targets(linux_targets)?;
@@ -346,12 +331,6 @@ fn build_rsdroid(is_release: bool, target_arch: &str, target_dir: &Utf8Path) -> 
     }
     if !target_arch.is_empty() {
         command.args(["--target", target_arch]);
-    }
-    if OS == "macos" && target_arch == "x86_64-unknown-linux-gnu" {
-        command.env("CC", "x86_64-unknown-linux-gnu-gcc").env(
-            "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER",
-            "x86_64-unknown-linux-gnu-gcc",
-        );
     }
     command.ensure_success()?;
     Ok(())
