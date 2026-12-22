@@ -193,4 +193,4 @@ Rust panics (excluding OutOfMemory) are serialized to an `BackendError` proto, a
 
 ## Publishing
 
-Artifacts are published to Sonatype OSS via CI. This is a Maven repository. `VERSION_NAME` inside `gradle.properties` defines the version number
+CI publishes the artifacts as GitHub releases. `VERSION_NAME` inside `gradle.properties` defines the version number

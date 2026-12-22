@@ -5,7 +5,7 @@ Android entry point for the Anki backend. This Android library exposes
 backend API through this module.
 
 
-Maven consumers should depend on ths via `org.ankiquest:ankiquest-backend-android`.
+Gradle consumers should depend on this via `org.ankiquest:ankiquest-backend-android`.
 
 ## Contents
 

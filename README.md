@@ -5,11 +5,11 @@ everything below is upstream's README.
 
 [![Build](https://github.com/AnkiQuest/Anki-Android-Backend/actions/workflows/build-quick.yml/badge.svg)](https://github.com/AnkiQuest/Anki-Android-Backend/actions/workflows/build-quick.yml)
 
-Releases are published to Maven Central as `org.ankiquest:ankiquest-backend-android`,
-`org.ankiquest:ankiquest-backend-core` and `org.ankiquest:ankiquest-android-backend-testing`;
-AnkiQuest-Android consumes them. Issues live in [this repository's
-tracker](https://github.com/AnkiQuest/Anki-Android-Backend/issues) and binaries in
-[Releases](https://github.com/AnkiQuest/Anki-Android-Backend/releases).
+[Releases](https://github.com/AnkiQuest/Anki-Android-Backend/releases) hold
+`org.ankiquest:ankiquest-backend-android`, `org.ankiquest:ankiquest-backend-core` and
+`org.ankiquest:ankiquest-android-backend-testing`; AnkiQuest-Android downloads them from
+there. Issues live in [this repository's
+tracker](https://github.com/AnkiQuest/Anki-Android-Backend/issues).
 
 An interface for accessing Anki Desktop's Rust backend inside AnkiDroid. This
 allows AnkiDroid to re-use the computer version's business logic and webpages,
@@ -107,7 +107,7 @@ The build produces three artifacts:
 which contains the backend Kotlin code and generated Protocol Buffer classes.
 - The Android .aar in `rsdroid-android/build/outputs/aar`, which contains the SQLite
 adapter, web assets, and Anki backend code compiled for Android. Its published
-Maven metadata declares an API dependency on the backend API artifact.
+Gradle metadata declares an API dependency on the backend API artifact.
 - A .jar that contains the backend code compiled for the host platform, for use
 with Robolectric unit tests.
 
@@ -205,7 +205,7 @@ then run `cargo check` to update our Cargo.lock with any updated versions from t
 ### Creating and Publishing a release
 
 Releases are automatic: [the publish workflow](https://github.com/AnkiQuest/Anki-Android-Backend/blob/master/.github/workflows/build-release.yml)
-builds, publishes and tags on its own. Let's consider that you want to release
+builds and releases on its own. Let's consider that you want to release
 a new version of the back-end.
 
 1. Find the latest stable version of Anki. You can find the latest tag by
@@ -219,16 +219,15 @@ Anki version above and `<n>` is one more than the last release of the same
 `$BACKEND_VERSION-$ANKI_VERSION`.
 1. Merge the raise to `master`. The publish workflow runs on every push to
 `master` (and on a manual dispatch): it builds the AAR and JAR for four ABIs on
-Linux, checks the AAR, and publishes `org.ankiquest:ankiquest-backend-android`,
-`ankiquest-backend-core` and `ankiquest-android-backend-testing` to Maven
-Central because that `VERSION_NAME` is not released yet. It also tags
-`v$VERSION_NAME`.
+Linux, checks the AAR, and creates the GitHub release `v$VERSION_NAME` because
+that tag does not exist yet. The release holds the three modules, their
+`SHA256SUMS` and a build provenance attestation.
 1. The workflow then notifies AnkiQuest/Infra, whose backend-bump job updates
 AnkiQuest-Android to the new version in `gradle/libs.versions.toml` and opens a
 pull request for it. Nothing is closed or released by hand.
 
-The published version shows up in
-https://repo1.maven.org/maven2/org/ankiquest/ankiquest-backend-android/
+Versions up to `0.1.77-anki26.09.4-ankiquest.12` are on
+[Maven Central](https://repo1.maven.org/maven2/org/ankiquest/ankiquest-backend-android/).
 
 ## test library copies
 

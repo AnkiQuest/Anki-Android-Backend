@@ -5,7 +5,6 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 plugins {
     id 'java-library'
     alias(libs.plugins.kotlin.jvm)
-    id 'signing'
     alias(libs.plugins.gradle.maven.publish.plugin)
 }
 
@@ -79,8 +78,4 @@ tasks.register('installGitHook', Copy) {
 mavenPublishing {
     // Publish sources and an empty Javadoc JAR for the Kotlin/generated API.
     configure(new KotlinJvm())
-    // Use https://central.sonatype.com/account with david-allison's GitHub login, not Google
-    // the host should match rsdroid-testing
-    publishToMavenCentral(true) // "true" means publish+release automatically+unattended
-    signAllPublications()
 }
