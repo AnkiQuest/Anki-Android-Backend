@@ -249,13 +249,20 @@ jobs:
         run: |
           ./gradlew publishToMavenLocal -Dmaven.repo.local="$RUNNER_TEMP/maven" -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
           mkdir "$RUNNER_TEMP/release"
-          for file in ankiquest-backend-android:aar ankiquest-backend-core:jar ankiquest-android-backend-testing:jar; do
-            module=${file%:*}
-            for extension in "${file#*:}" module pom; do
-              cp "$RUNNER_TEMP/maven/org/ankiquest/$module/$VERSION/$module-$VERSION.$extension" "$RUNNER_TEMP/release/"
-            done
-          done
           cd "$RUNNER_TEMP/release"
+          for artifact in ankiquest-backend-android:aar ankiquest-backend-core:jar ankiquest-android-backend-testing:jar; do
+            module=${artifact%:*}
+            cp "$RUNNER_TEMP/maven/org/ankiquest/$module/$VERSION/"* .
+            # The library itself must be there, and so must every file the
+            # Gradle metadata declares, with the size and SHA-256 it gives.
+            jq -e --arg main "$module-$VERSION.${artifact#*:}" \
+              '[.variants[].files[]?.url] | index($main)' "$module-$VERSION.module" > /dev/null
+            jq -r '.variants[].files[]? | "\(.sha256) \(.size) \(.url)"' "$module-$VERSION.module" | sort -u > "$RUNNER_TEMP/declared"
+            while read -r sha256 size file; do
+              echo "$sha256  $file" | sha256sum --check --strict
+              [ "$(stat -c %s "$file")" = "$size" ]
+            done < "$RUNNER_TEMP/declared"
+          done
           sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" .
           cat SHA256SUMS

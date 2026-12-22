@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -86,6 +87,72 @@ for (const ref of ["refs/heads/another-branch", "refs/pull/42/merge", "refs/head
         assert.equal(result.status, 0, result.diagnostic);
         assert.match(result.output, /^release=false$/m);
         assert.equal(result.calls, "");
+    });
+}
+
+const stageStep = workflow.match(/^ {6}- name: Stage the release\n((?: {8,}.*\n|\n)+)/m)?.[1];
+const stager = stageStep?.match(/^ {8}run: \|\n((?: {10,}.*\n|\n)+)/m)?.[1]
+    .replace(/^ {10}/gm, "");
+
+// Runs the staging step on a Maven folder like Gradle's; `damage` edits it first.
+function stage(damage = (_folder) => {}) {
+    assert.ok(stager, "the build job must have an executable staging step");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-stage-test-"));
+    try {
+        for (const [module, extension] of [
+            ["ankiquest-backend-android", "aar"],
+            ["ankiquest-backend-core", "jar"],
+            ["ankiquest-android-backend-testing", "jar"],
+        ]) {
+            const folder = path.join(dir, "maven/org/ankiquest", module, VERSION);
+            fs.mkdirSync(folder, { recursive: true });
+            const files = [`.${extension}`, "-sources.jar"].map((suffix) => {
+                const url = `${module}-${VERSION}${suffix}`;
+                fs.writeFileSync(path.join(folder, url), url);
+                return { url, size: url.length, sha256: createHash("sha256").update(url).digest("hex") };
+            });
+            const variants = [{ files: [files[0]] }, { files }, { name: "without files" }];
+            fs.writeFileSync(path.join(folder, `${module}-${VERSION}.module`), JSON.stringify({ variants }));
+            fs.writeFileSync(path.join(folder, `${module}-${VERSION}.pom`), "pom");
+        }
+        damage((module, suffix) => path.join(dir, "maven/org/ankiquest", module, VERSION, `${module}-${VERSION}${suffix}`));
+        fs.writeFileSync(path.join(dir, "gradlew"), "#!/bin/sh\n", { mode: 0o700 });
+        const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", stager], {
+            cwd: dir,
+            env: { ...process.env, RUNNER_TEMP: dir, VERSION },
+            encoding: "utf8",
+        });
+        assert.ifError(result.error);
+        const sums = path.join(dir, "release/SHA256SUMS");
+        return {
+            status: result.status,
+            diagnostic: result.stdout + result.stderr,
+            sums: fs.existsSync(sums) ? fs.readFileSync(sums, "utf8").trim().split("\n") : [],
+        };
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+test("stage every file the metadata declares", () => {
+    const result = stage();
+    assert.equal(result.status, 0, result.diagnostic);
+    assert.equal(result.sums.length, 12);
+    assert.equal(result.sums.filter((line) => line.endsWith("-sources.jar")).length, 3);
+});
+
+const CORE = "ankiquest-backend-core";
+for (const [problem, damage] of [
+    ["a declared file is missing", (file) => fs.rmSync(file(CORE, "-sources.jar"))],
+    ["a declared file has other bytes", (file) => fs.appendFileSync(file(CORE, "-sources.jar"), "x")],
+    ["the metadata does not declare the library", (file) =>
+        fs.writeFileSync(file(CORE, ".module"), JSON.stringify({ variants: [{ files: [] }] }))],
+    ["a module has no metadata", (file) => fs.rmSync(file(CORE, ".module"))],
+]) {
+    test(`stage nothing when ${problem}`, () => {
+        const result = stage(damage);
+        assert.notEqual(result.status, 0, result.diagnostic);
+        assert.deepEqual(result.sums, []);
     });
 }
 
