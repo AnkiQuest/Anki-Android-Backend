@@ -28,7 +28,7 @@ case "$TAG" in
 esac
 `;
 
-function decide(tag, ref = "refs/heads/master") {
+function decide(tag, ref = "refs/heads/master", publish = "true", event = "push") {
     assert.ok(detector, "the version job must have an executable decision step");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-release-test-"));
     try {
@@ -45,6 +45,8 @@ function decide(tag, ref = "refs/heads/master") {
             env: {
                 PATH: bin + path.delimiter + "/usr/bin:/bin",
                 REF: ref,
+                EVENT: event,
+                PUBLISH_ENABLED: publish,
                 GITHUB_OUTPUT: output,
                 CALLS: calls,
                 VERSION,
@@ -87,6 +89,33 @@ for (const ref of ["refs/heads/another-branch", "refs/pull/42/merge", "refs/head
         assert.equal(result.status, 0, result.diagnostic);
         assert.match(result.output, /^release=false$/m);
         assert.equal(result.calls, "");
+    });
+}
+
+for (const publish of ["", "false", "0", "TRUE", "True", "true "]) {
+    test(`master publication opt-in ${JSON.stringify(publish)}: skip without remote lookup`, () => {
+        const result = decide("unavailable", "refs/heads/master", publish);
+        assert.equal(result.status, 0, result.diagnostic);
+        assert.equal(result.output, `version=${VERSION}\nrelease=false\n`);
+        assert.equal(result.calls, "");
+    });
+}
+
+for (const event of ["pull_request", "merge_group", "pull_request_target", "repository_dispatch"]) {
+    test(`master ${event}: never publish even with opt-in`, () => {
+        const result = decide("unavailable", "refs/heads/master", "true", event);
+        assert.equal(result.status, 0, result.diagnostic);
+        assert.equal(result.output, `version=${VERSION}\nrelease=false\n`);
+        assert.equal(result.calls, "");
+    });
+}
+
+for (const event of ["push", "schedule", "workflow_dispatch"]) {
+    test(`master ${event} with opt-in: existing release decision`, () => {
+        const result = decide("absent", "refs/heads/master", "true", event);
+        assert.equal(result.status, 0, result.diagnostic);
+        assert.equal(result.output, `version=${VERSION}\nrelease=true\n`);
+        assert.equal(result.calls, "tag\n");
     });
 }
 
@@ -159,7 +188,7 @@ for (const [problem, damage] of [
 test("only the release job can write, and only when a release is due", () => {
     const [before, release] = workflow.split("\n  release:\n");
     assert.ok(release, "missing release job");
-    assert.match(release, /^ {4}if: needs\.version\.outputs\.release == 'true'$/m);
+    assert.match(release, /^ {4}if: needs\.version\.outputs\.release == 'true' && github\.ref == 'refs\/heads\/master' && \(github\.event_name == 'push' \|\| github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\) && vars\.ANKIQUEST_PUBLICATION_ENABLED == 'true'$/m);
     assert.match(release, /^ {6}contents: write/m);
     assert.doesNotMatch(before, /: write/);
 });
