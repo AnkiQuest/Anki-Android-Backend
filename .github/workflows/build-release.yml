@@ -1,11 +1,9 @@
 name: Build release
-# AnkiQuest: this workflow also publishes to Maven Central. A run on master
-# (a push, the nightly or a manual one) publishes VERSION_NAME from gradle.properties when that
-# version is not released yet (no tag v<version>, not on Maven Central), then
-# tags it; the version job decides. Secrets: MAVEN_CENTRAL_USERNAME and
-# MAVEN_CENTRAL_PASSWORD (a Central Portal user token for the org.ankiquest
-# namespace), SIGNING_PRIVATE_KEY and SIGNING_PASSWORD (the GPG key that signs
-# the artefacts).
+# AnkiQuest: this workflow also releases. A run on master (a push, the nightly
+# or a manual one) builds VERSION_NAME from gradle.properties and, when the tag
+# v<version> does not exist yet, creates that GitHub release. Its assets are the
+# published modules, their SHA256SUMS and one build provenance attestation.
+# AnkiQuest-Android downloads them from there. No secrets are needed.
 on:
   workflow_dispatch:
   schedule:
@@ -17,7 +15,7 @@ on:
   push:
     branches:
       - master
-    # AnkiQuest: docs-only changes cannot publish, so they skip the run
+    # AnkiQuest: docs-only changes cannot release, so they skip the run
     paths-ignore:
       - "**.md"
       - "LICENSE*"
@@ -38,7 +36,7 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-release
-  # AnkiQuest: runs on master may publish, so they go one at a time and are
+  # AnkiQuest: runs on master may release, so they go one at a time and are
   # never cancelled; pull request runs still cancel.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -46,12 +44,12 @@ permissions:
   contents: read
 
 jobs:
-  # AnkiQuest: which version this is, and whether this run publishes it
+  # AnkiQuest: which version this is, and whether this run releases it
   version:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.read.outputs.version }}
-      publish: ${{ steps.read.outputs.publish }}
+      release: ${{ steps.read.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,44 +67,19 @@ jobs:
 
           # Only from master, never pull requests, other branches or the merge queue
           if [ "$REF" != "refs/heads/master" ]; then
-            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # An unreachable tag listing is different from a missing tag.
+          # The release creates its tag, so the tag says whether it exists. An
+          # unreachable tag listing is different from a missing tag.
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
-            tag=present
+            echo "release=false" >> "$GITHUB_OUTPUT"
           else
             case "$?" in
-              2) tag=absent ;;
+              2) echo "release=true" >> "$GITHUB_OUTPUT" ;;
               *) echo "::error::Cannot check the Git tag for $version"; exit 1 ;;
             esac
-          fi
-
-          # Publishing the testing module is a separate Gradle invocation.
-          # An earlier run may have published only some of the artifacts.
-          repository=https://repo1.maven.org/maven2/org/ankiquest
-          for artifact in ankiquest-backend-android ankiquest-backend-core ankiquest-android-backend-testing; do
-            pom="$repository/$artifact/$version/$artifact-$version.pom"
-            if ! status=$(curl --silent --show-error --head --max-time 30 --output /dev/null --write-out '%{http_code}' "$pom"); then
-              echo "::error::Cannot check $artifact $version on Maven Central"
-              exit 1
-            fi
-            case "$tag:$status" in
-              present:200|absent:404) ;;
-              present:404|absent:200)
-                echo "::error::Partial release of $version (tag $tag, $artifact HTTP $status). Recover the original build or use a new version."
-                exit 1 ;;
-              *)
-                echo "::error::Unexpected HTTP $status for $artifact $version on Maven Central"
-                exit 1 ;;
-            esac
-          done
-
-          if [ "$tag" = absent ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -266,78 +239,82 @@ jobs:
             anki/out/node_modules
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
-      # AnkiQuest: publishing, only when the version job found a version that
-      # is not released yet
-      - name: Publish core JAR and Android AAR to Maven Central
-        if: needs.version.outputs.publish == 'true'
+      # AnkiQuest: the modules as a consumer resolves them, one flat folder per
+      # release. Pull requests stage them too, so a broken one fails there.
+      # RUNNING_FROM_BUILD_SCRIPT: "Build all" has built the Rust parts already.
+      - name: Stage the release
         env:
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_PRIVATE_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-        run: |
-          ./gradlew rsdroid:publishAllPublicationsToMavenCentral rsdroid-android:publishAllPublicationsToMavenCentral -DtestBuildType=release -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
-
-      - name: Publish Robolectric JAR to Maven Central
-        if: needs.version.outputs.publish == 'true'
-        env:
-          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_PRIVATE_KEY }}
-          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
-        run: |
-          ./gradlew rsdroid-testing:publishAllPublicationsToMavenCentral -DtestBuildType=debug -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
-
-  # AnkiQuest: a job of its own, so no build gets write access
-  tag:
-    needs: [version, build]
-    if: needs.version.outputs.publish == 'true'
-    permissions:
-      contents: write # for the release tag
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      # Gradle can finish before the public repository serves all three
-      # modules. A failed check must stop both the tag and the pin update.
-      - name: Wait for Maven Central
-        timeout-minutes: 12
-        env:
+          RUNNING_FROM_BUILD_SCRIPT: 1
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          repository=https://repo1.maven.org/maven2/org/ankiquest
-          for attempt in {1..20}; do
-            visible=true
-            for artifact in ankiquest-backend-android ankiquest-backend-core ankiquest-android-backend-testing; do
-              pom="$repository/$artifact/$VERSION/$artifact-$VERSION.pom"
-              if ! status=$(curl --silent --show-error --head --max-time 10 --output /dev/null --write-out '%{http_code}' "$pom"); then
-                echo "::error::Cannot verify $artifact $VERSION. Retry the tag job from this run."
-                exit 1
-              fi
-              case "$status" in
-                200) ;;
-                404) visible=false; echo "Waiting for $artifact $VERSION ($attempt/20)" ;;
-                *) echo "::error::$artifact $VERSION returned HTTP $status. Retry the tag job from this run."; exit 1 ;;
-              esac
-            done
-            if [ "$visible" = true ]; then exit 0; fi
-            if [ "$attempt" -lt 20 ]; then sleep 20; fi
+          ./gradlew publishToMavenLocal -Dmaven.repo.local="$RUNNER_TEMP/maven" -Dorg.gradle.daemon=false -Dorg.gradle.console=plain
+          mkdir "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          for artifact in ankiquest-backend-android:aar ankiquest-backend-core:jar ankiquest-android-backend-testing:jar; do
+            module=${artifact%:*}
+            cp "$RUNNER_TEMP/maven/org/ankiquest/$module/$VERSION/"* .
+            # The library itself must be there, and so must every file the
+            # Gradle metadata declares, with the size and SHA-256 it gives.
+            jq -e --arg main "$module-$VERSION.${artifact#*:}" \
+              '[.variants[].files[]?.url] | index($main)' "$module-$VERSION.module" > /dev/null
+            jq -r '.variants[].files[]? | "\(.sha256) \(.size) \(.url)"' "$module-$VERSION.module" | sort -u > "$RUNNER_TEMP/declared"
+            while read -r sha256 size file; do
+              echo "$sha256  $file" | sha256sum --check --strict
+              [ "$(stat -c %s "$file")" = "$size" ]
+            done < "$RUNNER_TEMP/declared"
           done
-          echo "::error::Maven Central has not exposed all three POMs. Retry the tag job from this run without republishing."
-          exit 1
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" .
+          cat SHA256SUMS
 
-      - name: Tag the release
+      - name: Upload the release as artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: ${{ runner.temp }}/release
+
+  # AnkiQuest: a job of its own, so no build gets write access
+  release:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    permissions:
+      contents: write # creates the release and its tag
+      id-token: write # signs the attestation
+      attestations: write # stores the attestation in this repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
+      - name: Attest the assets
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release/*
+
+      # gh uploads to a draft and publishes it last, so the tag never points at
+      # an incomplete release.
+      - name: Create the release
         env:
           VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ runner.temp }}/release
         run: |
-          gh auth setup-git
-          git tag "v$VERSION"
-          git push origin "v$VERSION"
+          {
+            echo "The backend for AnkiQuest-Android, built from $GITHUB_SHA. Check a file with:"
+            echo
+            echo '```'
+            echo "gh attestation verify <file> --repo $GITHUB_REPOSITORY \\"
+            echo "  --signer-workflow $GITHUB_REPOSITORY/.github/workflows/build-release.yml --source-ref refs/heads/master"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" ./*
 
-      - name: Tell AnkiQuest/Infra the version is published
+      - name: Tell AnkiQuest/Infra the version is released
         env:
           VERSION: ${{ needs.version.outputs.version }}
           GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}

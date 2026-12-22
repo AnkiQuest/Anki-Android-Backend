@@ -4,7 +4,6 @@ import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.library)
-    id 'signing'
     alias(libs.plugins.gradle.maven.publish.plugin)
 }
 
@@ -79,9 +78,4 @@ dependencies {
     testImplementation libs.androidx.test.junit
     testImplementation project(path: ':rsdroid-testing')
     testRuntimeOnly libs.slf4j.nop
-}
-
-mavenPublishing {
-    publishToMavenCentral(true)
-    signAllPublications()
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -12,82 +13,34 @@ const workflow = fs.readFileSync(
 const readStep = workflow.match(/^ {6}- id: read\n((?: {8,}.*\n|\n)+)/m)?.[1];
 const detector = readStep?.match(/^ {8}run: \|\n((?: {10,}.*\n|\n)+)/m)?.[1]
     .replace(/^ {10}/gm, "");
-const visibilityStep = workflow.match(/^ {6}- name: Wait for Maven Central\n((?: {8,}.*\n|\n)+)/m)?.[1];
-const visibility = visibilityStep?.match(/^ {8}run: \|\n((?: {10,}.*\n|\n)+)/m)?.[1]
-    .replace(/^ {10}/gm, "");
 const VERSION = "0.1.77-anki26.11-ankiquest.99";
-const COORDINATES = [
-    "ankiquest-backend-android",
-    "ankiquest-backend-core",
-    "ankiquest-android-backend-testing",
-];
 
-test("extract the actual release decision step", () => {
-    assert.ok(detector, "the version job must have an executable decision step");
-    assert.match(detector, /gradle\.properties/);
-    assert.match(detector, /GITHUB_OUTPUT/);
-});
-
-// Fake both remote commands. No credential, repository, or network is needed.
+// Fake the remote tag listing. No credential, repository, or network is needed.
 const gitStub = `#!/bin/sh
 set -eu
-[ "$#" -eq 5 ] && [ "$1" = ls-remote ] && [ "$2" = --exit-code ] && [ "$3" = --tags ] && [ "$4" = origin ] && [ "$5" = "refs/tags/v$VERSION" ] || exit 99
-printf '%s\\n' tag >> "$CALLS"
+[ "$*" = "ls-remote --exit-code --tags origin refs/tags/v$VERSION" ] || exit 99
+echo tag >> "$CALLS"
 case "$TAG" in
-    present) printf '0000000000000000000000000000000000000001\\trefs/tags/v%s\\n' "$VERSION" ;;
+    present) echo "0000000000000000000000000000000000000001 refs/tags/v$VERSION" ;;
     absent) exit 2 ;;
     unavailable) exit 128 ;;
     *) exit 99 ;;
 esac
 `;
 
-const curlStub = `#!/bin/sh
-set -eu
-url=
-write_status=no
-fail=no
-for arg in "$@"; do
-    case "$arg" in
-        https://*) url="$arg" ;;
-        -w|--write-out) write_status=yes ;;
-        --fail|--fail-with-body|-*f*) fail=yes ;;
-    esac
-done
-case "$url" in
-    */ankiquest-backend-android/"$VERSION"/ankiquest-backend-android-"$VERSION".pom) id=ankiquest-backend-android; status="$ANDROID" ;;
-    */ankiquest-backend-core/"$VERSION"/ankiquest-backend-core-"$VERSION".pom) id=ankiquest-backend-core; status="$CORE" ;;
-    */ankiquest-android-backend-testing/"$VERSION"/ankiquest-android-backend-testing-"$VERSION".pom) id=ankiquest-android-backend-testing; status="$TESTING" ;;
-    *) exit 99 ;;
-esac
-if [ "$status" = delayed ]; then
-    status=404
-    if grep -Fqx "$id" "$CALLS"; then status=200; fi
-fi
-printf '%s\\n' "$id" >> "$CALLS"
-if [ "$status" = network ]; then
-    [ "$write_status" = no ] || printf 000
-    exit 7
-fi
-[ "$write_status" = no ] || printf '%s' "$status"
-if [ "$fail" = yes ] && [ "$status" -ge 400 ]; then exit 22; fi
-`;
-
-function decide({ tag = "absent", android = "404", core = "404", testing = "404",
-    ref = "refs/heads/master" } = {}, step = detector) {
-    assert.ok(step, "workflow step not found");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-publish-test-"));
+function decide(tag, ref = "refs/heads/master") {
+    assert.ok(detector, "the version job must have an executable decision step");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-release-test-"));
     try {
         const bin = path.join(dir, "bin");
         fs.mkdirSync(bin);
         fs.writeFileSync(path.join(bin, "git"), gitStub, { mode: 0o700 });
-        fs.writeFileSync(path.join(bin, "curl"), curlStub, { mode: 0o700 });
-        fs.writeFileSync(path.join(bin, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
         fs.writeFileSync(path.join(dir, "gradle.properties"), `VERSION_NAME=${VERSION}\n`);
         const output = path.join(dir, "output");
         const calls = path.join(dir, "calls");
         fs.writeFileSync(output, "");
         fs.writeFileSync(calls, "");
-        const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step], {
+        const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", detector], {
             cwd: dir,
             env: {
                 PATH: bin + path.delimiter + "/usr/bin:/bin",
@@ -96,9 +49,6 @@ function decide({ tag = "absent", android = "404", core = "404", testing = "404"
                 CALLS: calls,
                 VERSION,
                 TAG: tag,
-                ANDROID: android,
-                CORE: core,
-                TESTING: testing,
             },
             encoding: "utf8",
             timeout: 5000,
@@ -108,94 +58,108 @@ function decide({ tag = "absent", android = "404", core = "404", testing = "404"
         return {
             status: result.status,
             output: fs.readFileSync(output, "utf8"),
-            calls: fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean),
+            calls: fs.readFileSync(calls, "utf8"),
             diagnostic: result.stdout + result.stderr,
         };
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
-function completeObservation(result) {
-    assert.deepEqual(result.calls.slice().sort(), ["tag", ...COORDINATES].sort());
-}
-function refused(result) {
-    assert.notEqual(result.status, 0, result.diagnostic);
-    assert.doesNotMatch(result.output, /^publish=true$/m);
+
+for (const [tag, release] of [["absent", "true"], ["present", "false"]]) {
+    test(`tag ${tag}: release=${release}`, () => {
+        const result = decide(tag);
+        assert.equal(result.status, 0, result.diagnostic);
+        assert.equal(result.output, `version=${VERSION}\nrelease=${release}\n`);
+        assert.equal(result.calls, "tag\n");
+    });
 }
 
-test("all artifacts and tag absent: publish once", () => {
-    const result = decide();
-    assert.equal(result.status, 0, result.diagnostic);
-    assert.match(result.output, /^publish=true$/m);
-    completeObservation(result);
+test("tag listing unavailable: fail, never release", () => {
+    const result = decide("unavailable");
+    assert.notEqual(result.status, 0, result.diagnostic);
+    assert.doesNotMatch(result.output, /^release=/m);
 });
-test("all artifacts and tag present: skip publication", () => {
-    const result = decide({ tag: "present", android: "200", core: "200", testing: "200" });
-    assert.equal(result.status, 0, result.diagnostic);
-    assert.match(result.output, /^publish=false$/m);
-    completeObservation(result);
-});
-for (const [label, fixture] of [
-    ["core and Android present without testing", { android: "200", core: "200" }],
-    ["only testing present", { testing: "200" }],
-    ["only core present", { core: "200" }],
-    ["tag present and all POMs absent", { tag: "present" }],
-    ["tag present and testing POM absent", { tag: "present", android: "200", core: "200" }],
-    ["untagged complete publication", { android: "200", core: "200", testing: "200" }],
-    ["tag query unavailable", { tag: "unavailable" }],
-    ["Android POM throttled", { android: "429" }],
-    ["unexpected redirect", { android: "301" }],
-    ["forbidden POM", { core: "403" }],
-    ["core POM server error", { core: "503" }],
-    ["testing POM network error", { testing: "network" }],
-    ["present tag with unknown artifact status", { tag: "present", android: "network", core: "200", testing: "200" }],
-]) {
-    test(`${label}: require recovery, never publish`, () => refused(decide(fixture)));
-}
+
 for (const ref of ["refs/heads/another-branch", "refs/pull/42/merge", "refs/heads/gh-readonly-queue/master/pr-42"]) {
     test(`${ref}: skip without a remote lookup`, () => {
-        const result = decide({ ref, tag: "unavailable", android: "network", core: "network", testing: "network" });
+        const result = decide("unavailable", ref);
         assert.equal(result.status, 0, result.diagnostic);
-        assert.match(result.output, /^publish=false$/m);
-        assert.deepEqual(result.calls, []);
+        assert.match(result.output, /^release=false$/m);
+        assert.equal(result.calls, "");
     });
 }
 
-test("wait for Maven visibility before tagging or notifying Infra", () => {
-    const job = workflow.slice(workflow.indexOf("\n  tag:\n"));
-    const wait = job.indexOf("- name: Wait for Maven Central");
-    assert.ok(visibility, "missing Maven visibility check");
-    assert.match(visibilityStep, /timeout-minutes: 12/);
-    assert.ok(wait > 0 && wait < job.indexOf("git tag "));
-    assert.ok(job.indexOf("git tag ") < job.indexOf("gh api repos/AnkiQuest/Infra/dispatches"));
-    assert.doesNotMatch(visibilityStep, /continue-on-error|GH_TOKEN|secrets\./);
-});
+const stageStep = workflow.match(/^ {6}- name: Stage the release\n((?: {8,}.*\n|\n)+)/m)?.[1];
+const stager = stageStep?.match(/^ {8}run: \|\n((?: {10,}.*\n|\n)+)/m)?.[1]
+    .replace(/^ {10}/gm, "");
 
-function observePublication(testing) {
-    assert.ok(visibility);
-    return decide({ android: "200", core: "200", testing }, visibility);
+// Runs the staging step on a Maven folder like Gradle's; `damage` edits it first.
+function stage(damage = (_folder) => {}) {
+    assert.ok(stager, "the build job must have an executable staging step");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backend-stage-test-"));
+    try {
+        for (const [module, extension] of [
+            ["ankiquest-backend-android", "aar"],
+            ["ankiquest-backend-core", "jar"],
+            ["ankiquest-android-backend-testing", "jar"],
+        ]) {
+            const folder = path.join(dir, "maven/org/ankiquest", module, VERSION);
+            fs.mkdirSync(folder, { recursive: true });
+            const files = [`.${extension}`, "-sources.jar"].map((suffix) => {
+                const url = `${module}-${VERSION}${suffix}`;
+                fs.writeFileSync(path.join(folder, url), url);
+                return { url, size: url.length, sha256: createHash("sha256").update(url).digest("hex") };
+            });
+            const variants = [{ files: [files[0]] }, { files }, { name: "without files" }];
+            fs.writeFileSync(path.join(folder, `${module}-${VERSION}.module`), JSON.stringify({ variants }));
+            fs.writeFileSync(path.join(folder, `${module}-${VERSION}.pom`), "pom");
+        }
+        damage((module, suffix) => path.join(dir, "maven/org/ankiquest", module, VERSION, `${module}-${VERSION}${suffix}`));
+        fs.writeFileSync(path.join(dir, "gradlew"), "#!/bin/sh\n", { mode: 0o700 });
+        const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", stager], {
+            cwd: dir,
+            env: { ...process.env, RUNNER_TEMP: dir, VERSION },
+            encoding: "utf8",
+        });
+        assert.ifError(result.error);
+        const sums = path.join(dir, "release/SHA256SUMS");
+        return {
+            status: result.status,
+            diagnostic: result.stdout + result.stderr,
+            sums: fs.existsSync(sums) ? fs.readFileSync(sums, "utf8").trim().split("\n") : [],
+        };
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 }
 
-test("all modules appear immediately", () => {
-    const result = observePublication("200");
+test("stage every file the metadata declares", () => {
+    const result = stage();
     assert.equal(result.status, 0, result.diagnostic);
-    assert.deepEqual(result.calls, COORDINATES);
+    assert.equal(result.sums.length, 12);
+    assert.equal(result.sums.filter((line) => line.endsWith("-sources.jar")).length, 3);
 });
-test("testing becomes visible after Android and core", () => {
-    const result = observePublication("delayed");
-    assert.equal(result.status, 0, result.diagnostic);
-    assert.deepEqual(result.calls, [...COORDINATES, ...COORDINATES]);
-});
-test("a missing testing POM exhausts the bounded wait", () => {
-    const result = observePublication("404");
-    refused(result);
-    assert.equal(result.calls.length, 20 * COORDINATES.length);
-    assert.match(result.diagnostic, /retry the tag job/i);
-});
-for (const status of ["301", "403", "network", "503"]) {
-    test(`unverified publication (${status}) stops before tagging`, () => {
-        const result = observePublication(status);
-        refused(result);
-        assert.deepEqual(result.calls, COORDINATES);
+
+const CORE = "ankiquest-backend-core";
+for (const [problem, damage] of [
+    ["a declared file is missing", (file) => fs.rmSync(file(CORE, "-sources.jar"))],
+    ["a declared file has other bytes", (file) => fs.appendFileSync(file(CORE, "-sources.jar"), "x")],
+    ["the metadata does not declare the library", (file) =>
+        fs.writeFileSync(file(CORE, ".module"), JSON.stringify({ variants: [{ files: [] }] }))],
+    ["a module has no metadata", (file) => fs.rmSync(file(CORE, ".module"))],
+]) {
+    test(`stage nothing when ${problem}`, () => {
+        const result = stage(damage);
+        assert.notEqual(result.status, 0, result.diagnostic);
+        assert.deepEqual(result.sums, []);
     });
 }
+
+test("only the release job can write, and only when a release is due", () => {
+    const [before, release] = workflow.split("\n  release:\n");
+    assert.ok(release, "missing release job");
+    assert.match(release, /^ {4}if: needs\.version\.outputs\.release == 'true'$/m);
+    assert.match(release, /^ {6}contents: write/m);
+    assert.doesNotMatch(before, /: write/);
+});
