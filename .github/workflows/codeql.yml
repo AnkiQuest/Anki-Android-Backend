@@ -124,6 +124,7 @@ jobs:
       run: git submodule update --init
 
     - name: Read configured NDK version
+      if: matrix.build-mode == 'manual'
       run: |
         cargo install toml-cli
         ANDROID_NDK_VERSION=$(toml get gradle/libs.versions.toml versions.ndk --raw)
@@ -140,6 +141,7 @@ jobs:
       shell: bash
 
     - name: Setup Android NDK
+      if: matrix.build-mode == 'manual'
       uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
       with:
         ndk-version: ${{ env.ANDROID_NDK_MARKETING_VERSION }}
