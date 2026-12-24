@@ -170,12 +170,17 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         timeout-minutes: 5
         with:
-          # Use open source provider: https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#basic-caching
-          cache-provider: basic
-          # Only write to the cache for builds on master, stops branches evicting master's cache
-          # Builds on other branches will only read from master's cache writes
-          # Comment this and the with: above out for performance testing on a branch
-          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+          # The gradle-cache action below caches the dependencies. The basic
+          # cache also saves what a failed run had downloaded, fails to save on
+          # Windows (the daemon locks its files) and has no fallback key.
+          cache-disabled: true
+
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: AnkiQuest/AnkiQuest-Android/.github/actions/gradle-cache@master
+        with:
+          mode: restore
+          group: quick
 
       - name: Build all (current platform)
         run: cargo run -p build_rust
@@ -206,6 +211,15 @@ jobs:
             adb emu screenrecord start --time-limit 1800 video.webm
             sleep 5
             ./gradlew rsdroid-instrumented:connectedCheck
+
+      # Only a successful push to master saves.
+      - name: Save Gradle cache
+        uses: AnkiQuest/AnkiQuest-Android/.github/actions/gradle-cache@master
+        with:
+          mode: save
+          group: quick
+          key: ${{ steps.gradle-cache.outputs.key }}
+          hit: ${{ steps.gradle-cache.outputs.hit }}
 
       - name: Upload backend core JARs as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
