@@ -313,15 +313,3 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" ./*
-
-      - name: Tell AnkiQuest/Infra the version is released
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-          GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::FORK_SYNC_TOKEN is not set; AnkiQuest/Infra must open the pin bump pull request by hand (its own daily run would also find a missed version)."
-            exit 0
-          fi
-          gh api repos/AnkiQuest/Infra/dispatches -F event_type=backend-published -f "client_payload[version]=$VERSION"
-          echo "Sent backend-published for $VERSION"
