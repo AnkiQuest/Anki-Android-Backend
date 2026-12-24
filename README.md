@@ -198,7 +198,8 @@ latest stable release. You can find the latest tag by running `git tag|sort
 1. run `git fetch $SOME_REPO` to ensure you obtain the latest change from this repo.
 1. run `git checkout $COMMIT_IDENTIFIER --recurse-submodules` to obtain the version of the code at this particular commit.
 1. move back to the root of the repo (not the submodule) and run either `build.sh` or `build.bat` depending on your operating system,
-then run `cargo check` to update our Cargo.lock with any updated versions from the submodule
+then run `cargo check` to update our Cargo.lock with any updated versions from the submodule.
+Run `cargo update -p fsrs --precise <commit>` with the commit in `anki/Cargo.lock`, so both use the same FSRS
 1. make sure `rust-toolchain.toml` matches the rust version in the anki git submodule
 
 
@@ -222,9 +223,9 @@ Anki version above and `<n>` is one more than the last release of the same
 Linux, checks the AAR, and creates the GitHub release `v$VERSION_NAME` because
 that tag does not exist yet. The release holds the three modules, their
 `SHA256SUMS` and a build provenance attestation.
-1. The workflow then notifies AnkiQuest/Infra, whose backend-bump job updates
-AnkiQuest-Android to the new version in `gradle/libs.versions.toml` and opens a
-pull request for it. Nothing is closed or released by hand.
+1. Raise the backend in AnkiQuest-Android in a pull request. Dependabot reads
+Maven repositories, not GitHub releases, so it does this only for versions on
+Maven Central.
 
 Versions up to `0.1.77-anki26.09.4-ankiquest.12` are on
 [Maven Central](https://repo1.maven.org/maven2/org/ankiquest/ankiquest-backend-android/).
