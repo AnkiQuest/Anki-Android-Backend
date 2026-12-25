@@ -100,7 +100,7 @@ dependencies = [
  "hyper",
  "id_tree",
  "inflections",
- "itertools",
+ "itertools 0.16.0",
  "nom",
  "num_cpus",
  "num_enum",
@@ -159,7 +159,7 @@ dependencies = [
  "fluent-syntax",
  "inflections",
  "intl-memoizer",
- "itertools",
+ "itertools 0.16.0",
  "num-format",
  "phf",
  "regex",
@@ -182,7 +182,7 @@ dependencies = [
 name = "anki_process"
 version = "0.0.0"
 dependencies = [
- "itertools",
+ "itertools 0.16.0",
  "snafu 0.8.9",
 ]
 
@@ -194,7 +194,7 @@ dependencies = [
  "anki_proto_gen",
  "anyhow",
  "inflections",
- "itertools",
+ "itertools 0.16.0",
  "prost",
  "prost-build",
  "prost-reflect",
@@ -212,7 +212,7 @@ dependencies = [
  "anyhow",
  "camino",
  "inflections",
- "itertools",
+ "itertools 0.16.0",
  "prost-reflect",
  "prost-types",
  "regex",
@@ -1200,10 +1200,10 @@ dependencies = [
 [[package]]
 name = "fsrs"
 version = "7.0.0"
-source = "git+https://github.com/open-spaced-repetition/fsrs-rs.git?rev=e289a7a17085c8ca4c5a36b58a0c68e6d9784f88#e289a7a17085c8ca4c5a36b58a0c68e6d9784f88"
+source = "git+https://github.com/open-spaced-repetition/fsrs-rs.git?branch=main#e289a7a17085c8ca4c5a36b58a0c68e6d9784f88"
 dependencies = [
  "bytemuck",
- "itertools",
+ "itertools 0.15.0",
  "ndarray",
  "rand",
  "rand_distr",
@@ -1866,6 +1866,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "itertools"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "de7aab33a5f321dcd218eee5771b2b5fab21fcc09c39b40b7e2adb8fd882bfe8"
+dependencies = [
+ "either",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1969,9 +1978,9 @@ dependencies = [
 
 [[package]]
 name = "libsqlite3-sys"
-version = "0.40.0"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b06e69070b7e12262b0cd90832f0a7396f142a2b330181255562decf9f0c6215"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
 dependencies = [
  "cc",
  "pkg-config",
@@ -2575,7 +2584,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6e4d69d0fa3e7f6f9cf6b53a0e83e4fc99ba3586f65ce166cff30bd13bb4ad2"
 dependencies = [
  "heck",
- "itertools",
+ "itertools 0.15.0",
  "log",
  "multimap",
  "petgraph",
@@ -2594,7 +2603,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools",
+ "itertools 0.15.0",
  "proc-macro2",
  "quote",
  "syn 2.0.103",
@@ -2917,9 +2926,9 @@ dependencies = [
 
 [[package]]
 name = "rusqlite"
-version = "0.43.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f172c4812a19b26d1c23cdb0070e69db335503dfa378b910eb857386e5b8beba"
+checksum = "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9"
 dependencies = [
  "bitflags",
  "fallible-iterator",
