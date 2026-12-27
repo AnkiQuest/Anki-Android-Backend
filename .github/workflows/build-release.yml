@@ -55,6 +55,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check Rust cache inputs
+        run: node --experimental-strip-types --test .github/tests/rust-cache.test.ts
+
       - name: Test release decision
         run: node --experimental-strip-types --test .github/tests/release-state.test.ts
 
@@ -122,22 +125,18 @@ jobs:
           rustup show active-toolchain || rustup toolchain install
           (cd anki && rustup show active-toolchain || rustup toolchain install)
 
+      # Share downloads across profiles. Compiled outputs crowd out Gradle.
       - name: Restore Rust Cache
         id: rust-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            anki/out/rust
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
             anki/out/download
-            anki/out/extracted
-            anki/out/node_modules
-          key: ${{ runner.os }}-rust-release-${{ hashFiles('Cargo.lock', 'anki/Cargo.lock', 'anki/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-rust-release
-            ${{ runner.os }}-rust
+          key: rust-inputs-v1-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'anki/Cargo.lock', 'anki/yarn.lock') }}
+          restore-keys: rust-inputs-v1-${{ runner.os }}-
 
       - name: Read configured NDK version
         run: |
@@ -242,13 +241,10 @@ jobs:
         if: github.ref == 'refs/heads/master'
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            anki/out/rust
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
             anki/out/download
-            anki/out/extracted
-            anki/out/node_modules
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
       # AnkiQuest: the modules as a consumer resolves them, one flat folder per

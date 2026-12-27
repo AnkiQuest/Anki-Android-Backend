@@ -84,23 +84,19 @@ jobs:
       - name: Fetch submodules
         run: git submodule update --init
 
+      # Share downloads across profiles. Compiled outputs crowd out Gradle.
       - name: Restore Rust Cache (Windows)
         id: rust-cache-windows
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: contains(matrix.os, 'windows')
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            anki/out/rust
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
             anki/out/download
-            anki/out/extracted
-            # no node_modules, as it doesn't unpack properly
-          key: ${{ runner.os }}-rust-debug-${{ hashFiles('Cargo.lock', 'anki/Cargo.lock', 'anki/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-rust-debug
-            ${{ runner.os }}-rust
+          key: rust-inputs-v1-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'anki/Cargo.lock', 'anki/yarn.lock') }}
+          restore-keys: rust-inputs-v1-${{ runner.os }}-
 
       - name: Restore Rust Cache (Unix)
         id: rust-cache-unix
@@ -108,17 +104,12 @@ jobs:
         if: contains(matrix.os, 'windows') == false && contains(runner.environment, 'self-hosted') == false
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            anki/out/rust
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
             anki/out/download
-            anki/out/extracted
-            anki/out/node_modules
-          key: ${{ runner.os }}-rust-debug-${{ hashFiles('Cargo.lock', 'anki/Cargo.lock', 'anki/yarn.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-rust-debug
-            ${{ runner.os }}-rust
+          key: rust-inputs-v1-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'anki/Cargo.lock', 'anki/yarn.lock') }}
+          restore-keys: rust-inputs-v1-${{ runner.os }}-
 
       - name: Read configured NDK version
         run: |
@@ -273,13 +264,10 @@ jobs:
         if: contains(matrix.os, 'windows') && github.ref == 'refs/heads/master'
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            anki/out/rust
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
             anki/out/download
-            anki/out/extracted
-            # no node_modules, as it doesn't unpack properly
           key: ${{ steps.rust-cache-windows.outputs.cache-primary-key }}
 
       - name: Save Rust Cache (Unix)
@@ -287,11 +275,8 @@ jobs:
         if: contains(matrix.os, 'windows') == false && github.ref == 'refs/heads/master'
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-            anki/out/rust
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
             anki/out/download
-            anki/out/extracted
-            anki/out/node_modules
           key: ${{ steps.rust-cache-unix.outputs.cache-primary-key }}
