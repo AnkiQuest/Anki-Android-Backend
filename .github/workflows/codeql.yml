@@ -170,7 +170,7 @@ jobs:
     # matches that build. CodeQL never saves to this cache.
     - name: Restore Gradle cache
       if: matrix.build-mode == 'manual'
-      uses: AnkiQuest/AnkiQuest-Android/.github/actions/gradle-cache@a6a77e44f29eff436580211546f0438553c9cd2d
+      uses: AnkiQuest/AnkiQuest-Android/.github/actions/gradle-cache@master
       with:
         mode: restore
         group: quick
